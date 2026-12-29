@@ -1,0 +1,19 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { COOKIE, login, ttlSeconds } from '@/server/auth'
+import { assertOrigin, HttpError, route } from '@/server/http'
+
+const body = z.object({ email: z.email(), password: z.string().min(1) })
+
+export const POST = route(async (req) => {
+  assertOrigin(req)
+  const parsed = body.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) throw new HttpError(400, 'INVALID_BODY', 'Email and password are required')
+  const { id, user } = login(parsed.data.email, parsed.data.password)
+  const res = NextResponse.json({ data: user })
+  res.cookies.set(COOKIE, id, {
+    httpOnly: true, sameSite: 'lax', path: '/', maxAge: ttlSeconds(),
+    secure: process.env.COOKIE_SECURE === 'true',
+  })
+  return res
+})
