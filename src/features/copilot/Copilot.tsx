@@ -57,7 +57,7 @@ export function Copilot({ role, open, onClose }: { role: Role; open: boolean; on
   if (!open) return null
   return (
       <>
-        <button type="button" aria-label="Close copilot" onClick={onClose} className="fixed inset-0 z-[635] bg-black/35 backdrop-blur-[2px] sm:hidden" />
+        <button type="button" aria-hidden tabIndex={-1} onClick={onClose} className="fixed inset-0 z-[635] bg-black/35 backdrop-blur-[2px] sm:hidden" />
         <section role="dialog" aria-label="AI Ops Copilot"
           className="glass-panel sheet-in fixed inset-x-0 bottom-0 z-[640] flex h-[78dvh] max-h-[78dvh] sm:h-auto flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-h-[86dvh] sm:w-[min(92vw,400px)] sm:rounded-[28px] lg:top-4 lg:right-4 lg:bottom-4 lg:max-h-none">
           <div className="sheet-handle mt-2.5 sm:hidden" aria-hidden /><header className="flex items-center gap-2 px-5 pt-3 pb-2 sm:pt-4">

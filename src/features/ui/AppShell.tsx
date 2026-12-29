@@ -182,14 +182,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             <div role="dialog" aria-label="Account" className="glass pop-in absolute right-0 bottom-full z-50 mb-3 w-[min(84vw,260px)] rounded-[28px] p-4 text-(--text) shadow-(--shadow-float) md:top-auto md:bottom-0 md:left-full md:mb-0 md:ml-4">
               <p className="text-sm font-bold">{displayName}</p>
               <p className="text-xs text-(--muted)">{roleLabel} · {user.email}</p>
-              <div className="mt-3 flex items-center justify-between rounded-full bg-(--chip)/70 py-1 pr-1 pl-4 text-sm font-semibold">
-                Theme
-                <ThemeToggle className="h-9 w-9 rounded-full bg-(--card) text-(--muted) hover:text-(--text)" />
-              </div>
-              <button type="button" onClick={signOut}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
-                <LogOut size={16} aria-hidden /> Sign out
-              </button>
+              {/* Theme + sign-out live once in the rail capsule — not repeated here. */}
             </div>
           )}
         </div>
@@ -204,10 +197,11 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
       <Copilot role={user.role} open={copilotOpen} onClose={() => setCopilotOpen(false)} />
       {/* Mobile: top app bar (logo · live · bell · avatar) */}
       <header className="glass-panel fixed inset-x-0 top-0 z-[620] flex items-center gap-1 px-3 min-[400px]:gap-2 min-[400px]:px-4 md:hidden" style={{paddingTop:'calc(var(--safe-t) + 8px)',paddingBottom:8}}>
-        <Link href="/" aria-label="OpsBoard home" className="flex min-h-11 items-center gap-2 font-extrabold tracking-tight"><LogoMark size={32} engraved /><span className="hidden min-[360px]:inline">OpsBoard</span></Link>
+        <Link href="/" aria-label="OpsBoard home" className="flex min-h-11 items-center gap-2 font-extrabold tracking-tight"><LogoMark size={32} engraved /><span className="hidden min-[400px]:inline">OpsBoard</span></Link>
         <span className="ml-auto flex items-center gap-1.5 rounded-full bg-(--chip) px-3 py-1.5 text-[11px] font-bold" role="status" aria-label={`Live connection ${live}`}>
           <span className="live-dot h-2 w-2 rounded-full" style={{background:liveColor}} aria-hidden />{live==='live'?'Live':live}
         </span>
+        <ThemeToggle className="h-11 w-11 shrink-0 rounded-full text-(--muted) hover:bg-(--chip) hover:text-(--text)" />
         <button type="button" aria-label={unread?`Notifications, ${unread} unread`:'Notifications'} aria-expanded={bellOpen}
           onClick={()=>{setBellOpen(v=>!v); if(!bellOpen) markAllRead()}}
           className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
@@ -220,7 +214,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
         </button>
       </header>
       {bellOpen && (<>
-        <button type="button" aria-label="Close notifications" onClick={()=>setBellOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
+        <button type="button" aria-hidden tabIndex={-1} onClick={()=>setBellOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
         <div role="dialog" aria-label="Notifications" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] max-h-[80dvh] overflow-y-auto rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
           <div className="sheet-handle mb-3" aria-hidden />
           <div className="flex items-center justify-between gap-3 pr-1"><h2 className="min-w-0 text-[18px] font-extrabold">Notifications</h2>
@@ -233,13 +227,13 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             </li>))}</ul>}
         </div></>)}
       {userOpen && (<>
-        <button type="button" aria-label="Close account" onClick={()=>setUserOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
+        <button type="button" aria-hidden tabIndex={-1} onClick={()=>setUserOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
         <div role="dialog" aria-label="Account" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
           <div className="sheet-handle mb-4" aria-hidden />
           <p className="text-[18px] font-extrabold">{displayName}</p>
           <p className="text-sm text-(--muted)">{roleLabel} · {user.email}</p>
-          <div className="mt-4 flex min-h-12 items-center justify-between rounded-full bg-(--chip)/70 py-1 pr-1 pl-4 text-sm font-semibold">Theme<ThemeToggle className="h-11 w-11 rounded-full bg-(--card) text-(--muted)" /></div>
-          <button type="button" onClick={signOut} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-(--secondary) text-sm font-semibold active:scale-[.98]"><LogOut size={16} aria-hidden /> Sign out</button>
+          {/* Theme lives once in the mobile header — not repeated here. Sign-out's only mobile home is this sheet. */}
+          <button type="button" onClick={signOut} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-(--secondary) text-sm font-semibold active:scale-[.98]"><LogOut size={16} aria-hidden /> Sign out</button>
         </div></>)}
       {/* Mobile: bottom tab bar */}
       <nav aria-label="Main" className="glass-panel fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-1 md:hidden" style={{paddingTop:4,paddingBottom:'calc(var(--safe-b) + 6px)'}}>
