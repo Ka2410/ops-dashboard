@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 
 async function login(page: import('@playwright/test').Page, email: string, password: string) {
+  // First visit redirects /login to the onboarding intro; mark it (and the
+  // guided tour) done so flows start at the sign-in form deterministically.
+  await page.addInitScript(() => {
+    localStorage.setItem('opsboard-welcome-done', '1')
+    localStorage.setItem('opsboard-tour-done', '1')
+  })
   await page.goto('/login')
   await page.getByLabel(/email/i).fill(email)
   await page.getByLabel(/password/i).fill(password)
@@ -74,10 +80,12 @@ for (const width of [360, 430, 768, 1024, 1280]) {
     await expect(page.getByRole('button', { name: /full screen map/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Zoom out' })).toBeVisible()
-    const panel = await page.getByRole('button', { name: /presentation mode|exit presentation/i }).boundingBox()
     const plus = await page.getByRole('button', { name: 'Zoom in' }).boundingBox()
     const minus = await page.getByRole('button', { name: 'Zoom out' }).boundingBox()
-    expect(panel && plus && panel.y + panel.height <= plus.y - 8).toBeTruthy() // clean gap, no overlap
+    if (width >= 768) { // presentation toggle is desktop/tablet only
+      const panel = await page.getByRole('button', { name: /presentation mode|exit presentation/i }).boundingBox()
+      expect(panel && plus && panel.y + panel.height <= plus.y - 8).toBeTruthy() // clean gap, no overlap
+    }
     expect(plus && minus && plus.y + plus.height <= minus.y - 8).toBeTruthy() // clean gap, no overlap
     const copilot = await page.getByRole('button', { name: 'AI Ops Copilot' }).boundingBox()
     const attribution = await page.locator('.leaflet-control-attribution').boundingBox()
@@ -89,3 +97,34 @@ for (const width of [360, 430, 768, 1024, 1280]) {
     expect(overlaps(copilot, attribution)).toBe(false)
   })
 }
+
+test('duplicate and outdated live events never overwrite newer state', async ({ page }) => {
+  await login(page, 'admin@example.com', 'Admin123!')
+  const provider = await page.evaluate(async () => {
+    const res = await fetch('/api/providers')
+    const body = await res.json()
+    return body.data[0]
+  })
+  const alert = { eventId: 'e2e-duplicate-1', epoch: 'e2e', occurredAt: new Date().toISOString(),
+    entityId: 'system', version: 1, type: 'alert', data: { kind: 'anomaly', text: 'Duplicate probe alert' } }
+  const outdated = { eventId: 'e2e-outdated-1', epoch: 'e2e', occurredAt: new Date().toISOString(),
+    entityId: provider.id, version: 0, type: 'provider.updated',
+    data: { ...provider, name: 'OUTDATED NAME', version: 0 } }
+  const stream = [
+    `event: hello\ndata: ${JSON.stringify({ epoch: 'e2e' })}\n`,
+    `event: update\ndata: ${JSON.stringify(alert)}\n`,
+    `event: update\ndata: ${JSON.stringify(alert)}\n`, // exact duplicate eventId
+    `event: update\ndata: ${JSON.stringify(outdated)}\n`, // older version than stored
+    '',
+  ].join('\n')
+  await page.route('**/api/events', (route) => route.fulfill({
+    status: 200, contentType: 'text/event-stream', body: stream,
+  }))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
+  await page.getByRole('button', { name: /Notifications/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText('Duplicate probe alert')).toHaveCount(1)
+  await page.goto('/map')
+  await expect(page.getByText(provider.name).first()).toBeVisible()
+  await expect(page.getByText('OUTDATED NAME')).toHaveCount(0)
+})

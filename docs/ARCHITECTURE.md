@@ -141,8 +141,8 @@ Key decisions:
   `404` unknown entity, `409` state conflict (e.g. cancelling a
   non-pending request, assigning when no courier is free).
 - Public tracking (`/api/track/:id`) returns a deliberately minimal
-  payload: status, courier display name, ETA range, timeline, proof
-  code — no customer name, coordinates, or courier location.
+  payload: status, courier display name, ETA range, timeline — no
+  customer name, coordinates, proof code, or courier location.
 
 ## 5. Frontend structure
 
@@ -170,14 +170,15 @@ Key decisions:
 
 ## 6. Testing strategy
 
-- **Vitest (23 tests):** API permission matrix, event merge/dedupe,
+- **Vitest (37 tests):** API permission matrix, event merge/dedupe,
   simulator invariants, dispatch scoring, SLA priority ordering,
   pricing/zones, audit rules, tracking privacy, QA regressions, and
   component behaviour.
-- **Playwright:** critical flows — table filtering/pagination, error
-  recovery, successful admin cancellation, rejected unauthorized
-  cancellation, duplicate/outdated events, board-toggle/zoom spacing,
-  and no-horizontal-scroll at 360/430/768/1024/1280 px. The simulator is
+- **Playwright (12 tests):** critical flows — board filtering, table
+  page, error recovery, successful admin cancellation, viewer read-only
+  access, audit access, public tracking, duplicate/outdated live events
+  injected over SSE, board-toggle/zoom spacing, and
+  no-horizontal-scroll at 360/430/768/1024/1280 px. The simulator is
   frozen (`SIMULATOR_AUTOSTART=false`) so flows are deterministic.
 
 ## 7. Known limitations

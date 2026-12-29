@@ -19,7 +19,7 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-23_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-37_passing-6e9f18?logo=vitest&logoColor=white)
 
 Built for technical assessment **FE-ASMT-001**. All data is synthetic;
 there is no production backend — a deterministic simulator and in-memory
@@ -68,7 +68,7 @@ mock API stand in so the frontend can be evaluated end to end.
   risk, zone congestion), zone pricing, proof-of-delivery code, CSV
   performance report, and an Admin-only audit log.
 - **Public tracking page** (`/track/REQ-…`) — status, courier, ETA range,
-  timeline, and proof code, with no customer name, coordinates, or
+  timeline, with no customer name, coordinates, proof code, or
   courier location exposed.
 
 **Product experience**
@@ -86,7 +86,7 @@ mock API stand in so the frontend can be evaluated end to end.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 23 Vitest tests (API rules, merge/dedupe, simulator invariants,
+- 37 Vitest tests (API rules, merge/dedupe, simulator invariants,
   pricing/dispatch logic, components) plus Playwright critical flows.
 
 ## Quick start
@@ -130,7 +130,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (23 tests) |
+| `npm run test` | Vitest suite (37 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -244,6 +244,7 @@ verify the session, role, and request origin, and return
 | `GET` | `/api/audit` | Audit log entries | Admin |
 | `GET` | `/api/reports` | Courier performance / SLA CSV download | Signed in |
 | `GET` | `/api/track/:id` | Public tracking payload (no sensitive fields) | Public |
+| `POST` | `/api/copilot` | AI Ops Copilot answer / confirmed action | Signed in (actions Admin) |
 
 Live events carry `eventId`, `epoch`, `entityId`, `version`, a
 timestamp/sequence, and the full changed entity (status and/or
@@ -285,7 +286,7 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 23 tests
+npm test                          # Vitest — 37 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows
@@ -293,10 +294,11 @@ npm run test:e2e                  # Playwright critical flows
 
 Vitest covers API permission rules, event merge/dedupe, simulator
 invariants, dispatch scoring, SLA priority, pricing, audit, tracking
-privacy, and component behaviour. Playwright covers filtering/pagination,
-error recovery, admin cancellation, rejected unauthorized cancellation,
-duplicate/outdated events, and the critical end-to-end flow, with the
-simulator frozen for determinism.
+privacy, and component behaviour. Playwright (12 tests) covers board
+filtering, the table page, error recovery, admin cancellation, viewer
+read-only access, audit access, public tracking, duplicate/outdated
+live events (injected over SSE), and no-horizontal-scroll/overlap at
+360/430/768/1024/1280 px, with the simulator frozen for determinism.
 
 ## Project structure
 
@@ -309,6 +311,7 @@ src/
     track/[id]/         Public customer tracking page
   features/
     auth/               Login form, sign-out
+    copilot/            AI Ops Copilot panel + assignment explanation
     live/               SSE provider, event merge logic
     onboarding/         Intro slides, mini-map
     providers/          Leaflet map, OSRM routing
@@ -333,6 +336,7 @@ Copy `.env.example` to `.env.local` to override; defaults work as-is.
 | `SIMULATOR_AUTOSTART` | `true` | `false` freezes live data (used by E2E) |
 | `SIMULATOR_TICK_MS` | `3000` | Simulator tick (accelerated demo time) |
 | `SIMULATOR_SEED` | `42` | Deterministic seed |
+| `GEMINI_MODEL` | _(built-in default)_ | Optional Gemini model override |
 | `GEMINI_API_KEY` | _(empty)_ | Optional AI Ops Copilot key (free at [Google AI Studio](https://aistudio.google.com/apikey)); server-side only, dashboard works fully without it |
 
 ## AI Ops Copilot (optional)
