@@ -5,7 +5,7 @@ import type { AuditEntry } from '@/shared/types'
 export default function AuditPage() {
   const q = useQuery({ queryKey: ['audit'], queryFn: () => api<{ data: AuditEntry[] }>('/api/audit'), refetchInterval: 8000 })
   return (
-    <section className="mx-auto w-full max-w-3xl px-4 py-4 pb-6 md:p-6" aria-label="Audit log">
+    <section className="mx-auto w-full max-w-3xl px-4 py-4 pb-[calc(var(--tabbar-h)+var(--safe-b)+28px)] md:p-6" aria-label="Audit log">
       <h1 className="text-[24px] leading-7 font-extrabold min-[400px]:text-[28px] min-[400px]:leading-8 tracking-[-0.02em]">Audit Log</h1>
       <p className="mt-1 text-sm text-(--muted)">Who did what, and when — assignments, cancellations, reassignments, and logins.</p>
       {q.isPending && <p role="status" className="mt-6 text-sm text-(--muted)">Loading…</p>}

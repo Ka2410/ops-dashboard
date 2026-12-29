@@ -99,8 +99,8 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   }, [latestEvent])
   const pushToast = (text: string, ok = true) => {
     const id = Date.now() + Math.random()
-    setToasts((t) => [...t.slice(-2), { id, text, ok }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
+    setToasts((t) => [...t.filter((x) => x.text !== text).slice(-1), { id, text, ok }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -159,13 +159,20 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
+  const cachedSelected = useMemo<ServiceRequest | null>(() => {
+    if (!selectedId) return null
+    try { const raw = sessionStorage.getItem('ops-selected'); const r = raw ? JSON.parse(raw) as ServiceRequest : null
+      return r?.id === selectedId ? r : null } catch { return null }
+  }, [selectedId])
   const selectedQuery = useQuery({
     queryKey: ['requests', 'one', selectedId],
     queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${selectedId}`),
     enabled: !!selectedId && view === 'board',
+    retry: 2,
   })
   useEffect(() => {
-    if (selectedQuery.isError) {
+    const known = boardRows.some((r) => r.id === selectedId) || !!cachedSelected
+    if (selectedQuery.isError && !known) {
       // one-shot cleanup of a bad ?selected= id, driven by the query result
       // eslint-disable-next-line react-hooks/set-state-in-effect
       pushToast(`Request ${selectedId} was not found`, false)
@@ -174,8 +181,8 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedQuery.isError])
   const selected = useMemo(
-    () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? selectedQuery.data?.data ?? null,
-    [boardRows, list.data, selectedId, selectedQuery.data],
+    () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? selectedQuery.data?.data ?? cachedSelected,
+    [boardRows, list.data, selectedId, selectedQuery.data, cachedSelected],
   )
   const liveProvider = selectedProvider
     ? providers.data?.data.find((p) => p.id === selectedProvider.id) ?? selectedProvider
@@ -318,7 +325,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             </div>)}
           </div>
 
-          <div className="nice-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 outline-none" aria-label="Requests list. Use arrow keys to move, Enter to open details."
+          <div className="nice-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(var(--tabbar-h)+var(--safe-b)+20px)] outline-none md:pb-4" aria-label="Requests list. Use arrow keys to move, Enter to open details."
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
@@ -443,12 +450,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           </div>
 
           <aside aria-label="Selection details"
-            className={`details-slide fixed inset-x-0 bottom-0 z-[650] max-h-[84dvh] md:inset-x-auto md:right-4 md:top-4 md:bottom-4 md:w-[min(360px,calc(100vw-140px))] md:max-h-none lg:absolute lg:right-4 lg:top-4 lg:bottom-4 lg:w-[320px] xl:static xl:z-auto xl:h-full xl:max-h-none xl:shrink-0 xl:overflow-hidden ${
+            className={`details-slide fixed inset-x-0 bottom-[calc(var(--tabbar-h)+var(--safe-b)+6px)] z-[650] max-h-[calc(100dvh-var(--safe-t)-140px)] md:inset-x-auto md:right-4 md:top-4 md:bottom-4 md:w-[min(360px,calc(100vw-140px))] md:max-h-none lg:absolute lg:right-4 lg:top-4 lg:bottom-4 lg:w-[320px] xl:static xl:z-auto xl:h-full xl:max-h-none xl:shrink-0 xl:overflow-hidden ${
               selected || liveProvider
                 ? 'sheet-in xl:ml-4 xl:w-[348px] xl:opacity-100'
                 : 'pointer-events-none hidden xl:ml-0 xl:block xl:w-0 xl:opacity-0'
             }`}>
-            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter max-h-[84dvh] w-full overflow-y-auto rounded-t-[28px] rounded-b-none p-5 pb-[calc(var(--tabbar-h)+var(--safe-b)+20px)] md:h-full md:max-h-none md:rounded-[28px] md:pb-5 xl:w-[348px] lg:w-[320px] ${closing ? 'details-closing' : ''}`}>
+            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter max-h-[calc(100dvh-var(--safe-t)-140px)] w-full overflow-y-auto rounded-[28px] p-5 pb-6 md:h-full md:max-h-none md:pb-5 xl:w-[348px] lg:w-[320px] ${closing ? 'details-closing' : ''}`}>
             {selected ? (
             <article aria-label={`Details for ${selected.id}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
@@ -617,7 +624,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
       </section>)}
 
       {/* ===== Summary + full table (own page: /requests) ===== */}
-      {view === 'table' && (<section id="table" className="px-3 py-3 pb-4 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
+      {view === 'table' && (<section id="table" className="px-3 py-3 pb-[calc(var(--tabbar-h)+var(--safe-b)+24px)] md:pb-4 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
         <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[24px] leading-7 font-extrabold tracking-[-0.02em] sm:text-[20px] sm:leading-6">All Requests</h2>{isViewer && <ReadOnlyPill />}
@@ -639,7 +646,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {query && (<button type="button" aria-label="Clear search" onClick={() => { if (tableSearchRef.current) tableSearchRef.current.value = ''; setParams({ q: '' }) }}
                 className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={14} /></button>)}
             </label>
-            <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Filter by status">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
               {STATUSES.map((s) => {
                 const active = statusFilter === s
                 return (
@@ -652,13 +659,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {(statusFilter || query) && <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>}
             </div>
           </div>
-          <div className="no-scrollbar -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 min-[520px]:mx-0 min-[520px]:grid min-[520px]:grid-cols-3 min-[520px]:overflow-visible min-[520px]:px-0" aria-label="Key performance indicators">
+          <div className="mt-5 grid grid-cols-2 gap-3 min-[520px]:grid-cols-3" aria-label="Key performance indicators">
             {[
               { label: 'Deliveries today', value: counts.data?.data.deliveriesToday, suffix: '' },
               { label: 'Avg waiting (pending)', value: counts.data?.data.avgWaitingMinutes, suffix: ' min' },
               { label: 'SLA compliance', value: counts.data?.data.slaCompliancePct, suffix: '%' },
             ].map(k => (
-              <div key={k.label} className="w-[62%] shrink-0 snap-start rounded-[20px] min-[400px]:w-[54%] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card) min-[520px]:w-auto">
+              <div key={k.label} className="min-w-0 rounded-[20px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card) max-[519px]:last:col-span-2">
                 <span className="block text-[11px] font-semibold tracking-wide text-(--muted) uppercase">{k.label}</span>
                 <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-tight"><CountUp value={k.value} />{k.suffix}</span>
                 {k.suffix === '%' && (
@@ -669,18 +676,18 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </div>
             ))}
           </div>
-          <div className="no-scrollbar -mx-4 mt-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {STATUSES.map((s) => (
               <button key={s} type="button" onClick={() => setParams({ status: statusFilter === s ? '' : s })}
                 aria-pressed={statusFilter === s}
-                className={`w-[46%] shrink-0 snap-start rounded-[20px] min-[400px]:w-[42%] border bg-(--card) p-4 text-left shadow-(--shadow-card) sm:w-auto transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                className={`min-w-0 rounded-[20px] border bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
                   statusFilter === s ? 'border-(--accent)/60' : 'border-(--border)'}`}>
                 <StatusBadge status={s} />
                 <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data[s]} /></span>
               </button>
             ))}
             <button type="button" onClick={() => setParams({ status: 'pending' })} aria-pressed={statusFilter === 'pending'}
-              className="w-[46%] shrink-0 snap-start rounded-[20px] border border-red-500/30 min-[400px]:w-[42%] bg-(--card) p-4 text-left shadow-(--shadow-card) sm:w-auto transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="min-w-0 rounded-[20px] border border-red-500/30 bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
               <span className="inline-flex items-center gap-2 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
               <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data.slaBreaches} /></span>
               <span className="mt-1 block text-[11px] text-(--muted)">pending over 30 min</span>
@@ -704,13 +711,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           <ul className="mt-4 flex flex-col gap-3 md:hidden" aria-label="Requests">
             {(list.data?.data ?? []).map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => router.push(`/?selected=${encodeURIComponent(r.id)}`)}
+                <button type="button" onClick={() => { try { sessionStorage.setItem('ops-selected', JSON.stringify(r)) } catch {} router.push(`/?selected=${encodeURIComponent(r.id)}`) }}
                   className="card-lift w-full rounded-[20px] border border-(--border) bg-(--card) p-4 text-left shadow-(--shadow-card) active:scale-[.99]">
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0 font-extrabold tracking-tight break-words">{r.customerName}</span><StatusBadge status={r.status} />
                   </span>
                   <span className="mt-1.5 block text-[13px] text-(--muted)">{r.id} · {r.provider?.name ?? 'Not assigned'}</span>
-                  <span className="mt-0.5 block text-[12px] text-(--muted)">Created {fmtDate(r.createdAt)} · Updated {fmtDate(r.updatedAt)}</span>
+                  <span className="mt-0.5 flex flex-wrap gap-x-2 text-[12px] leading-relaxed text-(--muted)"><span>Created {fmtDate(r.createdAt)}</span><span aria-hidden>·</span><span>Updated {fmtDate(r.updatedAt)}</span></span>
                 </button>
               </li>
             ))}
@@ -738,7 +745,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </thead>
               <tbody>
                 {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} onClick={() => router.push(`/?selected=${encodeURIComponent(row.original.id)}`)} title={`Open ${row.original.id} on the board with its route`}
+                  <tr key={row.id} onClick={() => { try { sessionStorage.setItem('ops-selected', JSON.stringify(row.original)) } catch {} router.push(`/?selected=${encodeURIComponent(row.original.id)}`) }} title={`Open ${row.original.id} on the board with its route`}
                     className="cursor-pointer border-b border-(--border) last:border-0 hover:bg-(--chip)/60">
                     {row.getAllCells().map((c) => (
                       <td key={c.id} className="px-4 py-3">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
@@ -748,7 +755,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </tbody>
             </table>
           </div>
-          <nav className="glass sticky bottom-[calc(var(--tabbar-h)+var(--safe-b)+8px)] z-30 mt-4 flex items-center justify-between gap-2 rounded-full p-1.5 md:static md:justify-start md:gap-3 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none" aria-label="Pagination">
+          <nav className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-b)+14px)] z-30 mt-4 flex items-center justify-between gap-2 rounded-full border border-(--border) bg-(--card) p-1.5 shadow-(--shadow-float) md:static md:justify-start md:gap-3 md:border-0 md:bg-transparent md:p-0 md:shadow-none" aria-label="Pagination">
             <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
               className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
               <ChevronLeft size={16} aria-hidden /> Previous
@@ -820,7 +827,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             </div>
           </div>
         </div>) })()}
-      <div className="pointer-events-none fixed bottom-[calc(var(--tabbar-h)+var(--safe-b)+12px)] left-1/2 z-[700] flex w-max max-w-[94vw] -translate-x-1/2 flex-col items-center gap-2 md:bottom-5" role="status" aria-live="polite">
+      <div className="pointer-events-none fixed top-[calc(var(--safe-t)+68px)] left-1/2 z-[700] flex w-max max-w-[94vw] -translate-x-1/2 flex-col items-center gap-2 md:top-auto md:bottom-5" role="status" aria-live="polite">
         {toasts.map((t) => (
           <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${t.ok ? 'bg-emerald-400' : 'bg-white'}`} aria-hidden />{t.text}

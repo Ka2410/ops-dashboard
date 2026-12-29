@@ -365,8 +365,8 @@ export default function LeafletMap(props: MapProps) {
     if (!map) return
     const reduced = prefersReducedMotion()
     const fit = (bounds: L.LatLngBounds) => {
-      if (!reduced) map.flyToBounds(bounds, { padding: [56, 56], duration: 0.8, maxZoom: 15 })
-      else map.fitBounds(bounds, { padding: [56, 56], maxZoom: 15 })
+      if (!reduced) map.flyToBounds(bounds, { paddingTopLeft: [40, 70], paddingBottomRight: [40, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.62) : 56], duration: 0.8, maxZoom: 15 })
+      else map.fitBounds(bounds, { paddingTopLeft: [40, 70], paddingBottomRight: [40, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.62) : 56], maxZoom: 15 })
     }
     if (selected) {
       const key = `req:${selected.id}`
@@ -405,8 +405,8 @@ export default function LeafletMap(props: MapProps) {
             [selected.pickup.lat, selected.pickup.lng],
             [selected.destination.lat, selected.destination.lng],
           )
-          if (prefersReducedMotion()) map.fitBounds(bounds, { padding: [56, 56], maxZoom: 15 })
-          else map.flyToBounds(bounds, { padding: [56, 56], duration: 0.6, maxZoom: 15 })
+          if (prefersReducedMotion()) map.fitBounds(bounds, { paddingTopLeft: [40, 70], paddingBottomRight: [40, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.62) : 56], maxZoom: 15 })
+          else map.flyToBounds(bounds, { paddingTopLeft: [40, 70], paddingBottomRight: [40, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.55) : 56], duration: 0.6, maxZoom: 15 })
         }
       }, ms),
     )
@@ -440,7 +440,7 @@ export default function LeafletMap(props: MapProps) {
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
       </div>
 
-      <div className="absolute top-16 right-3 z-[500] md:top-auto md:right-4 md:bottom-10 flex flex-col items-center gap-3">
+      <div className="absolute top-16 right-3 z-[450] md:top-auto md:right-4 md:bottom-10 flex flex-col items-center gap-3">
         <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}
           className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Plus size={20} aria-hidden /></button>

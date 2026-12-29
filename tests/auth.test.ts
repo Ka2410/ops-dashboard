@@ -29,7 +29,7 @@ it('rejects a tampered payload (role escalation attempt)', () => {
 it('rejects a tampered signature and garbage tokens', () => {
   const { id } = login('admin@example.com', 'Admin123!')
   const [v, payload, sig] = id.split('.')
-  const flipped = sig.slice(0, -1) + (sig.endsWith('A') ? 'B' : 'A')
+  const flipped = sig.slice(0, 4) + (sig[4] === 'A' ? 'B' : 'A') + sig.slice(5)
   expect(verifyToken(`${v}.${payload}.${flipped}`)).toBeNull()
   expect(verifyToken('not-a-token')).toBeNull()
   expect(verifyToken('')).toBeNull()

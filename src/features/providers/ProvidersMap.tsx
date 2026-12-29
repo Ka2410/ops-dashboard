@@ -44,19 +44,22 @@ export function ProvidersMap() {
           detailsOpen={!!liveSelected}
 />
       </div>
-      <aside className="glass-panel sheet-in absolute inset-x-0 bottom-0 z-20 order-2 flex h-[62%] w-full shrink-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) md:relative md:inset-auto md:z-auto md:order-1 md:h-[46%] md:max-h-none md:shrink-0 md:rounded-[28px] lg:h-auto lg:order-2 lg:max-h-none lg:w-[320px] xl:w-[384px]" aria-label="Providers list">
+      <aside className="glass-panel sheet-in absolute inset-x-0 bottom-0 z-20 order-2 flex h-[68%] w-full shrink-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) md:relative md:inset-auto md:z-auto md:order-1 md:h-[46%] md:max-h-none md:shrink-0 md:rounded-[28px] lg:h-auto lg:order-2 lg:max-h-none lg:w-[320px] xl:w-[384px]" aria-label="Providers list">
         <div className="shrink-0 px-4 pt-2.5 pb-3 min-[400px]:px-5 md:pt-5"><div className="sheet-handle mb-2.5 md:hidden" aria-hidden />
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[22px] leading-7 font-extrabold tracking-[-0.02em] md:text-[28px] md:leading-8">Providers</h1>
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </div>
           <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
-          <a href="/api/reports" download className="mt-2 inline-flex min-h-11 items-center rounded-full bg-(--chip) px-4 text-xs font-bold hover:opacity-80 md:min-h-8">Export performance report (CSV)</a>
-          <label className="relative mt-4 block">
-            <span className="sr-only">Search providers</span>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
-              className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
-          </label>
+          <div className="mt-3 flex w-full items-center gap-2">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Search providers</span>
+              <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
+                className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
+            </label>
+            <a href="/api/reports" download aria-label="Export performance report (CSV)" title="Export performance report (CSV)"
+              className="flex min-h-11 shrink-0 items-center justify-center rounded-full bg-(--chip) px-4 text-xs font-bold whitespace-nowrap hover:opacity-80">Export CSV</a>
+          </div>
         </div>
         {liveSelected && (
           <div className="mx-4 mb-3 flex shrink-0 items-center gap-3 rounded-[20px] bg-(--accent)/10 px-4 py-2.5">
@@ -68,7 +71,7 @@ export function ProvidersMap() {
         {providers.length === 0 && (
           <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
         )}
-        <ul className="nice-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-[calc(var(--safe-b)+20px)] md:pb-5">
+        <div className="relative flex min-h-0 flex-1 flex-col"><ul className="scroll-visible nice-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-[calc(var(--tabbar-h)+var(--safe-b)+28px)] md:pb-5">
           {providers.map((p, i) => {
             const job = jobFor(p)
             return (
@@ -104,7 +107,7 @@ export function ProvidersMap() {
             </li>
             )
           })}
-        </ul>
+        </ul><div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-(--panel) to-transparent md:hidden" /></div>
       </aside>
     </div>
   )

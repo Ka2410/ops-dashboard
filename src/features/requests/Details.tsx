@@ -61,7 +61,7 @@ export function Details({ id }: { id: string }) {
     ['Cancelled', fmtDate(r.cancelledAt)],
   ]
   return (
-    <div className="px-3 py-3 pb-6 lg:px-4 lg:py-4 lg:pl-1">
+    <div className="px-3 py-3 pb-[calc(var(--tabbar-h)+var(--safe-b)+28px)] md:pb-6 lg:px-4 lg:py-4 lg:pl-1">
       <div className="mx-auto max-w-6xl">
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-(--accent) hover:underline">
           <ArrowLeft size={16} aria-hidden /> Back to board

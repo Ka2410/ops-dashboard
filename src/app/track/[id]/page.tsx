@@ -1,6 +1,8 @@
 'use client'
 import { useQuery } from '@tanstack/react-query'
 import { use } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Package } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 
 type Track = { id: string; status: string; company: string; etaLow: number | null; etaHigh: number | null
@@ -14,7 +16,8 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
   return (
     <main className="warm-panel flex min-h-dvh items-start justify-center px-4 sm:items-center" style={{paddingTop:'calc(var(--safe-t) + 20px)',paddingBottom:'calc(var(--safe-b) + 20px)'}}>
       <section className="glass w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float) min-[400px]:p-6" aria-label="Shipment tracking">
-        <p className="text-xs font-bold tracking-widest text-(--muted) uppercase">{d?.company ?? 'OpsBoard Logistics'}</p>
+        <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-(--chip) px-3.5 text-[13px] font-bold text-(--text) active:scale-[.98]"><ArrowLeft size={16} aria-hidden /> Back to board</Link>
+        <p className="mt-3 flex items-center gap-2 text-xs font-bold tracking-widest text-(--muted) uppercase"><Package size={15} aria-hidden /> {d?.company ?? 'OpsBoard Logistics'}</p>
         <h1 className="mt-1 text-[24px] leading-7 font-extrabold break-words min-[400px]:text-[28px] min-[400px]:leading-8 tracking-[-0.02em]">Track {id}</h1>
         {q.isPending && <p role="status" className="mt-4 text-sm text-(--muted)">Loading…</p>}
         {q.isError && (
@@ -26,12 +29,17 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
           </p>
         )}
         {d && <>
-          <p className="mt-4 text-lg font-bold capitalize break-words">{d.status}{d.provider ? ` · ${d.provider.name}` : ''}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-extrabold capitalize ${d.status==='completed'?'bg-emerald-500/15 text-emerald-700':d.status==='cancelled'?'bg-red-500/12 text-red-600':d.status==='accepted'?'bg-(--accent)/12 text-(--accent)':'bg-amber-500/15 text-amber-700'}`}>
+              <span className="h-2 w-2 rounded-full bg-current" aria-hidden />{d.status}</span>
+            {d.provider && <span className="rounded-full bg-(--chip) px-3 py-1.5 text-[13px] font-bold">{d.provider.name}</span>}
+          </div>
           {d.etaLow && d.status === 'accepted' && <p className="mt-1 text-sm text-(--muted)">Estimated arrival in {d.etaLow}–{d.etaHigh} min</p>}
           <ol className="mt-5 flex flex-col gap-1 text-sm">
-            {[['Request created', d.createdAt], ['Courier assigned', d.acceptedAt], ['Picked up', d.pickedUpAt], d.status === 'cancelled' ? ['Cancelled', d.cancelledAt] : ['Delivered', d.completedAt]].map(([label, at]) => (
-              <li key={label as string} className="flex min-h-11 items-center gap-3">
-                <span aria-hidden className={`h-3 w-3 rounded-full ${at ? 'bg-(--accent)' : 'bg-(--border)'}`} />
+            {[['Request created', d.createdAt], ['Courier assigned', d.acceptedAt], ['Picked up', d.pickedUpAt], d.status === 'cancelled' ? ['Cancelled', d.cancelledAt] : ['Delivered', d.completedAt]].map(([label, at], i, arr) => (
+              <li key={label as string} className="relative flex min-h-12 items-center gap-3 pb-1">
+                {i < arr.length - 1 && <span aria-hidden className={`absolute top-8 left-[5px] h-[calc(100%-14px)] w-0.5 rounded-full ${at ? 'bg-(--accent)/45' : 'bg-(--border)'}`} />}
+                <span aria-hidden className={`relative h-3 w-3 shrink-0 rounded-full ring-4 ${at ? 'bg-(--accent) ring-(--accent)/15' : 'bg-(--border) ring-transparent'}`} />
                 <span className="flex-1 font-medium">{label}</span>
                 <span className="text-xs text-(--muted)">{at ? new Date(at as string).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
               </li>))}
