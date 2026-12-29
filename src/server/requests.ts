@@ -81,7 +81,7 @@ export function summary() {
     }
     void startOfDay
   }
-  deliveriesToday = [...store().providers.values()].reduce((n, p) => n + (p.deliveriesToday ?? 0), 0)
+  deliveriesToday = counts.completed // completed in the current world window; snapshot-frozen while paging
   return {
     ...counts,
     deliveriesToday,
