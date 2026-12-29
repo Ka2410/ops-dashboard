@@ -9,6 +9,10 @@ real road-route map of Cairo, score-based courier assignment, SLA
 priority, audit log, and public customer tracking, with role-based
 permissions enforced in the API.
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-ops--dashboard--azure--six.vercel.app-000000?logo=vercel)](https://ops-dashboard-azure-six.vercel.app)
+
+**▶ [Try the live demo](https://ops-dashboard-azure-six.vercel.app)** — no setup needed; test accounts are listed below.
+
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
