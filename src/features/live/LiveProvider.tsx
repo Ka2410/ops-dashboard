@@ -1,6 +1,6 @@
 'use client'
 import { useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { LiveEvent, Provider, ServiceRequest } from '@/shared/types'
 import { createDeduper, pickNewer } from './merge'
 
@@ -9,9 +9,23 @@ type State = LiveState
 const LiveContext = createContext<LiveState>('connecting')
 export const useLiveState = () => useContext(LiveContext)
 
+export type AppNotification = { id: string; kind: 'new' | 'completed' | 'cancelled' | 'assigned' | 'picked-up' | 'stale' | 'recovered'; text: string; at: number; read: boolean }
+type Notifications = { items: AppNotification[]; unread: number; latest: AppNotification | null; markAllRead: () => void }
+const NotificationsContext = createContext<Notifications>({ items: [], unread: 0, latest: null, markAllRead: () => {} })
+export const useNotifications = () => useContext(NotificationsContext)
+
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
   const [state, setState] = useState<State>('connecting')
+  const [items, setItems] = useState<AppNotification[]>([])
+  const prevStatus = useRef(new Map<string, string>())
+  const prevPickedUp = useRef(new Map<string, string | null>())
+  const staleNotified = useRef(new Set<string>())
+  const push = useCallback((kind: AppNotification['kind'], text: string) => {
+    const n: AppNotification = { id: crypto.randomUUID(), kind, text, at: Date.now(), read: false }
+    setItems((old) => [n, ...old].slice(0, 30))
+  }, [])
+  const markAllRead = useCallback(() => setItems((old) => old.map((n) => ({ ...n, read: true }))), [])
 
   useEffect(() => {
     let source: EventSource | undefined
@@ -59,11 +73,26 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         alive()
         void resync(['requests'])
         void resync(['providers'])
+        void fetch('/api/requests?pageSize=50').then((r) => r.ok ? r.json() : null).then((b) => {
+          for (const r of b?.data ?? []) { if (!prevStatus.current.has(r.id)) prevStatus.current.set(r.id, r.status); if (!prevPickedUp.current.has(r.id)) prevPickedUp.current.set(r.id, r.pickedUpAt) }
+        }).catch(() => {})
       })
       source.addEventListener('update', (m) => {
         alive()
         const e: LiveEvent = JSON.parse(m.data)
         if (!fresh(e.eventId)) return
+        if (e.type === 'request.updated') {
+          const prev = prevStatus.current.get(e.entityId)
+          const prevPicked = prevPickedUp.current.get(e.entityId)
+          if (!prevPicked && e.data.pickedUpAt) push('picked-up', `${e.entityId} picked up, delivering`)
+          prevPickedUp.current.set(e.entityId, e.data.pickedUpAt)
+          if (prev && prev !== e.data.status) {
+            if (e.data.status === 'completed') push('completed', `${e.entityId} completed`)
+            else if (e.data.status === 'cancelled') push('cancelled', `${e.entityId} cancelled`)
+            else if (e.data.status === 'accepted') push('assigned', `${e.entityId} assigned to ${e.data.provider?.name ?? 'a provider'}`)
+          } else if (!prev && e.data.version <= 1) push('new', `New request ${e.entityId}`)
+          prevStatus.current.set(e.entityId, e.data.status)
+        }
         if (e.type === 'provider.updated') {
           client.setQueryData<{ data: Provider[] }>(['providers'], (old) =>
             old && { data: old.data.map((p) => (p.id === e.entityId ? pickNewer(p, e.data) : p)) })
@@ -85,12 +114,29 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       removeEventListener('offline', offline)
       removeEventListener('online', connect)
     }
-  }, [client])
+  }, [client, push])
 
+  useEffect(() => {
+    const t = setInterval(() => {
+      const providers = client.getQueryData<{ data: Provider[] }>(['providers'])?.data ?? []
+      for (const p of providers) {
+        const stale = Date.now() - Date.parse(p.lastLocationAt) > 15_000
+        if (stale && !staleNotified.current.has(p.id)) { staleNotified.current.add(p.id); push('stale', `${p.name} location is stale`) }
+        if (!stale && staleNotified.current.has(p.id)) { staleNotified.current.delete(p.id); push('recovered', `${p.name} is back online`) }
+      }
+    }, 8000)
+    return () => clearInterval(t)
+  }, [client, push])
+
+  const notifications: Notifications = {
+    items, unread: items.filter((n) => !n.read).length, latest: items[0] ?? null, markAllRead,
+  }
   return (
+    <NotificationsContext.Provider value={notifications}>
     <LiveContext.Provider value={state}>
       <p role="status" className="sr-only">Connection: {state}</p>
       {children}
     </LiveContext.Provider>
+    </NotificationsContext.Provider>
   )
 }

@@ -1,7 +1,7 @@
 'use client'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { Minus, Plus, Search } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Coords, Provider, ServiceRequest } from '@/shared/types'
 import {
@@ -22,9 +22,6 @@ export type MapProps = {
   onSelectRequest?: (r: ServiceRequest) => void
   onHoverProvider?: (p: Provider | null) => void
   now: number
-  search?: string
-  onSearch?: (value: string) => void
-  searchLabel?: string
   /** All known requests: overview dots + busy providers' destinations. */
   requests?: ServiceRequest[]
   /** Toggling this resizes/refits the map (details panel open/close). */
@@ -46,7 +43,7 @@ const CLOCK_SVG =
 type JobRoute = { route: RoadRoute; origin: Coords; destination: Coords }
 
 export default function LeafletMap(props: MapProps) {
-  const { providers, selected, hovered, selectedProvider, hoveredProvider, now, search, onSearch, searchLabel, requests, detailsOpen } = props
+  const { providers, selected, hovered, selectedProvider, hoveredProvider, now, requests, detailsOpen } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersRef = useRef(new Map<string, L.Marker>())
@@ -108,10 +105,12 @@ export default function LeafletMap(props: MapProps) {
     let live = true
     for (const p of providers) {
       const job = busyJobs.get(p.id)
-      if (!job || jobRoutes[job.id]) continue
+      const key = job ? `${job.id}:${p.phase}` : ''
+      if (!job || jobRoutes[key]) continue
       const origin = { ...p.location }
-      fetchRoute(origin, job.destination).then((route) => {
-        if (live) setJobRoutes((prev) => (prev[job.id] ? prev : { ...prev, [job.id]: { route, origin, destination: job.destination } }))
+      const target = p.phase === 'to-pickup' ? job.pickup : job.destination
+      fetchRoute(origin, target).then((route) => {
+        if (live) setJobRoutes((prev) => (prev[key] ? prev : { ...prev, [key]: { route, origin, destination: target } }))
       })
     }
     return () => { live = false }
@@ -133,7 +132,7 @@ export default function LeafletMap(props: MapProps) {
   /** Where a provider should be drawn: snapped onto its road route when busy. */
   const drawnPosition = (p: Provider): { point: Coords; heading?: number } => {
     const job = busyJobs.get(p.id)
-    const jr = job ? jobRoutes[job.id] : undefined
+    const jr = job ? jobRoutes[`${job.id}:${p.phase}`] : undefined
     if (p.status === 'busy' && job && jr) {
       const fraction = straightProgress(jr.origin, p.location, jr.destination)
       const { point, heading } = pointAtFraction(jr.route.points, fraction)
@@ -303,7 +302,7 @@ export default function LeafletMap(props: MapProps) {
     // Busy providers' remaining road routes.
     for (const p of providers) {
       const job = busyJobs.get(p.id)
-      const jr = job ? jobRoutes[job.id] : undefined
+      const jr = job ? jobRoutes[`${job.id}:${p.phase}`] : undefined
       if (p.status !== 'busy' || !job || !jr) continue
       if (selected && selected.id !== job.id) continue
       const fraction = straightProgress(jr.origin, p.location, jr.destination)
@@ -313,7 +312,7 @@ export default function LeafletMap(props: MapProps) {
         color: BLUE, weight: isSelProvider ? 4.5 : 3, opacity: isSelProvider ? 0.95 : 0.55,
         dashArray: isSelProvider ? undefined : '2 7', lineCap: 'round', lineJoin: 'round',
       }).addTo(group)
-      if (isSelProvider) pin(job.destination, 'dest', `${p.name} heading to`)
+      if (isSelProvider) pin(p.phase === 'to-pickup' ? job.pickup : job.destination, p.phase === 'to-pickup' ? 'pickup' : 'dest', `${p.name} heading to`)
     }
 
     if (hovered && hovered.id !== selected?.id) {
@@ -425,16 +424,6 @@ export default function LeafletMap(props: MapProps) {
         </div>
       )}
 
-      {onSearch && (
-        <label className="capsule absolute top-4 right-4 z-[500] flex h-[48px] w-[min(330px,62%)] items-center gap-2.5 rounded-full pr-4 pl-1.5">
-          <span className="flex h-[39px] w-[39px] shrink-0 items-center justify-center rounded-[13px] bg-sky-400 text-white">
-            <Search size={18} aria-hidden />
-          </span>
-          <input value={search ?? ''} onChange={(e) => onSearch(e.target.value)} maxLength={100}
-            aria-label={searchLabel ?? 'Search map'} placeholder="Search..."
-            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-(--float-text) outline-none placeholder:text-(--float-muted)" />
-        </label>
-      )}
 
       <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] flex items-center gap-3 rounded-full px-3.5 py-2 text-[11.5px] font-medium text-(--float-muted)">
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />Available</span>

@@ -1,11 +1,12 @@
 'use client'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef, flexRender, rowPaginationFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table'
-import { ArrowUpRight, Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Inbox, Phone, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Inbox, Keyboard, Search, SlidersHorizontal, TriangleAlert, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mergeList } from '@/features/live/merge'
+import { useNotifications } from '@/features/live/LiveProvider'
 import { RealMap } from '@/features/providers/RealMap'
 import { CountUp, ProviderAvatar, ProviderBadge, ReadOnlyPill, STATUS_STYLE, StatusBadge, coords, distanceKm, fmtDate, fmtDay, relativeTime, useNow, waitingLabel } from '@/features/ui/shared'
 import { api } from '@/lib/api'
@@ -49,11 +50,19 @@ export function Dashboard() {
   const [detailsOpen, setDetailsOpen] = useState(true)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [hoverProvider, setHoverProvider] = useState<Provider | null>(null)
-  const [mapSearch, setMapSearch] = useState(query)
   const [flash, setFlash] = useState<Record<string, number>>({})
   const [toasts, setToasts] = useState<{ id: number; text: string; ok: boolean }[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
+  const helpDialog = useRef<HTMLDialogElement>(null)
   const prevStatus = useRef<Map<string, RequestStatus>>(new Map())
+  const { latest: latestEvent } = useNotifications()
+  const [dismissedEvent, setDismissedEvent] = useState<string | null>(null)
+  const island = latestEvent && latestEvent.id !== dismissedEvent ? latestEvent.text : null
+  useEffect(() => {
+    if (!latestEvent) return
+    const t = setTimeout(() => setDismissedEvent(latestEvent.id), 3600)
+    return () => clearTimeout(t)
+  }, [latestEvent])
   const pushToast = (text: string, ok = true) => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t.slice(-2), { id, text, ok }])
@@ -64,7 +73,7 @@ export function Dashboard() {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
   const counts = useQuery({
     queryKey: ['requests', 'summary'],
-    queryFn: () => api<{ data: Record<RequestStatus, number> }>('/api/requests/summary'),
+    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number } }>('/api/requests/summary'),
   })
   const boardParams = new URLSearchParams({ pageSize: '30', sort: 'createdAt', order: 'desc' })
   if (query) boardParams.set('q', query)
@@ -105,6 +114,9 @@ export function Dashboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')
+      if (!typing && e.key === '?') { e.preventDefault(); helpDialog.current?.showModal() }
+      if (e.key === 'Escape') { setSelectedId(null); setSelectedProvider(null) }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -127,6 +139,29 @@ export function Dashboard() {
     onError: (e) => pushToast(e.message, false),
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
   })
+
+  const assign = useMutation({
+    mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/assign-nearest`, { method: 'POST' }),
+    onSuccess: (res) => pushToast(`${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`),
+    onError: (e) => pushToast(e.message, false),
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }) },
+  })
+
+  const exportCsv = async () => {
+    const params = new URLSearchParams({ pageSize: '50', sort: sorting[0].id, order: sorting[0].desc ? 'desc' : 'asc' })
+    if (query) params.set('q', query)
+    if (statusFilter) params.set('status', statusFilter)
+    try {
+      const { data } = await api<List>(`/api/requests?${params}`)
+      const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+      const csv = [['ID','Customer','Provider','Status','Created','Updated'].join(','),
+        ...data.map((r) => [r.id, r.customerName, r.provider?.name ?? '', r.status, r.createdAt, r.updatedAt].map(esc).join(','))].join('\n')
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const a = document.createElement('a'); a.href = url; a.download = 'requests.csv'; a.click()
+      URL.revokeObjectURL(url)
+      pushToast(`Exported ${data.length} requests to CSV`)
+    } catch (e) { pushToast(e instanceof Error ? e.message : 'Export failed', false) }
+  }
 
   const table = useTable({
     features, columns, data: list.data?.data ?? NONE, rowCount: list.data?.meta.total,
@@ -219,7 +254,7 @@ export function Dashboard() {
                   <div key={i} className="rounded-[18px] border border-(--border) bg-(--card) p-4">
                     <div className="skeleton h-4 w-24 rounded-full" />
                     <div className="skeleton mt-4 h-3.5 w-full rounded-full" />
-                    <div className="mt-4 flex gap-2"><div className="skeleton h-10 flex-1 rounded-full" /><div className="skeleton h-10 flex-1 rounded-full" /></div>
+                    <div className="skeleton mt-4 h-10 rounded-full" />
                   </div>
                 ))}
               </div>
@@ -256,6 +291,11 @@ export function Dashboard() {
                           <span className="mt-1 block text-[11px] text-(--muted)">
                             {r.status === 'pending' ? `waiting ${waitingLabel(r.createdAt, now)}` : `${r.customerName} · ${relativeTime(r.updatedAt, now)}`}
                           </span>
+                          {r.status === 'pending' && now - Date.parse(r.createdAt) > 30 * 60_000 && (
+                            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-red-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-red-600">
+                              <TriangleAlert size={11} aria-hidden /> SLA breach
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="mt-3 flex items-center gap-2 text-[13px]">
@@ -274,16 +314,10 @@ export function Dashboard() {
                           <span className="block text-[11px] text-(--muted)">{coords(r.destination)} · {fmtDay(r.updatedAt)}</span>
                         </span>
                       </div>
-                      <div className="mt-3.5 flex gap-2">
-                        <button type="button" onClick={(e) => { e.stopPropagation(); selectRequest(r) }}
-                          className="btn-primary h-10 flex-1 rounded-full text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
-                          View Details
-                        </button>
-                        <Link href={`/requests/${r.id}`} onClick={(e) => e.stopPropagation()}
-                          className="flex h-10 flex-1 items-center justify-center gap-1 rounded-full bg-(--secondary) text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
-                          Open Page <ArrowUpRight size={14} aria-hidden />
-                        </Link>
-                      </div>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); selectRequest(r) }}
+                        className="btn-primary mt-3.5 h-10 w-full rounded-full text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                        View Details
+                      </button>
                     </article>
                   </li>
                 )
@@ -304,13 +338,13 @@ export function Dashboard() {
               onHoverProvider={setHoverProvider} now={now}
               requests={boardRows}
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
-              search={mapSearch} searchLabel="Search requests on map"
-              onSearch={(value) => {
-                setMapSearch(value)
-                clearTimeout(timer.current)
-                timer.current = setTimeout(() => setParams({ q: value }), 300)
-              }} />
+ />
             {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-3.5 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
+            <div aria-live="polite" className={`capsule pointer-events-none absolute top-4 left-1/2 z-[600] flex -translate-x-1/2 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
+              island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400" aria-hidden />
+              <span className="truncate">{island ?? 'Live'}</span>
+            </div>
           </div>
 
           <aside aria-label="Selection details"
@@ -379,10 +413,6 @@ export function Dashboard() {
                     <dt className="text-[11px] text-(--muted)">Provider</dt>
                     <dd className="mt-0.5 truncate text-[13.5px] font-semibold">{selected.provider?.name ?? 'Not assigned yet'}</dd>
                   </div>
-                  {selected.provider && (<>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--chip) text-(--muted)" aria-hidden><Phone size={14} /></span>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--chip) text-(--muted)" aria-hidden><Search size={14} /></span>
-                  </>)}
                 </div>
               </dl>
               <ol className="mt-4 flex items-center" aria-label="Request progress">
@@ -399,28 +429,22 @@ export function Dashboard() {
                   )
                 })}
               </ol>
-              {cancel.error && <p role="alert" className="mt-2 text-sm text-red-600">{cancel.error.message}</p>}
+              {(cancel.error || assign.error) && <p role="alert" className="mt-2 text-sm text-red-600">{(cancel.error ?? assign.error)?.message}</p>}
               <div className="mt-4 flex flex-col gap-2">
-                {isAdmin && selected.status === 'pending' ? (
+                {isAdmin && selected.status === 'pending' && (<>
+                  <button type="button" disabled={assign.isPending} onClick={() => { assign.reset(); assign.mutate(selected.id) }}
+                    className="btn-primary flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                    <UserPlus size={16} aria-hidden /> {assign.isPending ? 'Assigning…' : 'Assign Nearest Provider'}
+                  </button>
                   <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
-                    className="btn-primary w-full rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                    className="w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
                     Cancel Request
                   </button>
-                ) : (
-                  <Link href={`/requests/${selected.id}`}
-                    className="btn-primary w-full rounded-full py-3 text-center text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
-                    View Full Page
-                  </Link>
-                )}
-                {isViewer ? (
+                </>)}
+                {isViewer && (
                   <p className="rounded-2xl bg-(--chip) px-4 py-3 text-center text-xs text-(--muted)">
-                    Read-only: only an operations admin can cancel a pending request.
+                    Read-only: only an operations admin can assign or cancel a pending request.
                   </p>
-                ) : (
-                  <Link href={`/requests/${selected.id}`}
-                    className="w-full rounded-full bg-(--secondary) py-3 text-center text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
-                    View Details
-                  </Link>
                 )}
               </div>
               </>)}
@@ -429,7 +453,7 @@ export function Dashboard() {
             <article aria-label={`Provider ${liveProvider.name}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
                 <span>Provider: <strong className="text-(--text)">{liveProvider.id}</strong></span>
-                <span className="ml-auto"><ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} /></span>
+                <span className="ml-auto"><ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} phase={liveProvider.phase} /></span>
                 <button type="button" aria-label="Close provider details" onClick={() => setSelectedProvider(null)}
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
               </header>
@@ -438,7 +462,7 @@ export function Dashboard() {
                 <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{liveProvider.name}</h2>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} />
+                <ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} phase={liveProvider.phase} />
                 <span className="inline-flex items-center rounded-full bg-[rgba(185,233,134,.45)] px-3 py-1 text-xs font-bold text-[#3f6212]">
                   Updated {relativeTime(liveProvider.lastLocationAt, now)}
                 </span>
@@ -460,7 +484,7 @@ export function Dashboard() {
                 {[['Location', coords(liveProvider.location)],
                   ['Last location update', fmtDate(liveProvider.lastLocationAt)],
                   ...(liveProvider.status === 'busy'
-                    ? [['Heading to', (() => { const job = boardRows.find((r) => r.status === 'accepted' && r.provider?.id === liveProvider.id); return job ? `${job.id} destination · ${coords(job.destination)}` : '—' })()]]
+                    ? [['Heading to', (() => { const job = boardRows.find((r) => r.status === 'accepted' && r.provider?.id === liveProvider.id); return job ? (liveProvider.phase === 'to-pickup' ? `${job.id} pickup · ${coords(job.pickup)}` : `${job.id} destination · ${coords(job.destination)}`) : '—' })()]]
                     : [])].map(([label, value]) => (
                   <div key={label} className="border-b border-(--border) py-2.5 last:border-0">
                     <dt className="text-[11px] text-(--muted)">{label}</dt>
@@ -468,9 +492,6 @@ export function Dashboard() {
                   </div>
                 ))}
               </dl>
-              <Link href="/map" className="btn-primary mt-4 block w-full rounded-full py-3 text-center text-sm font-semibold text-white transition active:scale-[.98]">
-                Open Tracking
-              </Link>
             </article>
             ) : null}
             </div>
@@ -481,8 +502,18 @@ export function Dashboard() {
       {/* ===== Summary + full table ===== */}
       <section id="table" className="px-3 pb-6 lg:px-4 lg:pl-1" aria-label="All requests">
         <div className="warm-panel pop-in mx-auto max-w-6xl rounded-[28px] border border-(--border)/60 px-4 py-6 shadow-(--shadow-float) sm:px-6">
-          <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold tracking-tight">All Requests</h2>{isViewer && <ReadOnlyPill />}</div>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight">All Requests</h2>{isViewer && <ReadOnlyPill />}
+            <span className="ml-auto flex gap-2">
+              <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+                <Download size={14} aria-hidden /> Export CSV
+              </button>
+              <button type="button" aria-label="Keyboard shortcuts" onClick={() => helpDialog.current?.showModal()} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--secondary) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+                <Keyboard size={16} aria-hidden />
+              </button>
+            </span>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {STATUSES.map((s) => (
               <button key={s} type="button" onClick={() => setParams({ status: statusFilter === s ? '' : s })}
                 aria-pressed={statusFilter === s}
@@ -492,6 +523,12 @@ export function Dashboard() {
                 <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data[s]} /></span>
               </button>
             ))}
+            <button type="button" onClick={() => setParams({ status: 'pending' })} aria-pressed={statusFilter === 'pending'}
+              className="rounded-[18px] border border-red-500/30 bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
+              <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data.slaBreaches} /></span>
+              <span className="mt-1 block text-[11px] text-(--muted)">pending over 30 min</span>
+            </button>
           </div>
 
           {(list.isError || counts.isError) && (
@@ -559,6 +596,21 @@ export function Dashboard() {
           </p>
         ))}
       </div>
+      <dialog ref={helpDialog} aria-label="Keyboard shortcuts"
+        className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold tracking-tight">Keyboard shortcuts</h2>
+          <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="rounded-full p-1.5 text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
+        </div>
+        <dl className="mt-4 flex flex-col gap-3 text-sm">
+          {[['Ctrl / Cmd + K', 'Focus search'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help'], ['Esc', 'Close details and panels']].map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4">
+              <dt><kbd className="rounded-lg bg-(--chip) px-2.5 py-1 font-mono text-xs font-semibold">{k}</kbd></dt>
+              <dd className="text-(--muted)">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </dialog>
       <dialog ref={dialog} aria-label="Confirm cancellation"
         className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
         <p className="font-semibold">Cancel {selected?.id}?</p>

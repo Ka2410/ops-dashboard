@@ -41,15 +41,20 @@ export function ProvidersMap() {
           onSelectProvider={setSelected} now={now}
           requests={requests.data?.data ?? []}
           detailsOpen={!!liveSelected}
-          search={search} onSearch={setSearch} searchLabel="Search providers on map" />
+/>
       </div>
       <aside className="warm-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[380px] lg:overflow-y-auto" aria-label="Providers list">
         <div className="px-5 pt-5 pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[26px] font-extrabold tracking-tight">Tracking</h1>
+            <h1 className="text-[26px] font-extrabold tracking-tight">Providers</h1>
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </div>
           <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
+          <label className="relative mt-4 block">
+            <span className="sr-only">Search providers</span>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
+              className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
+          </label>
         </div>
         {providers.length === 0 && (
           <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
@@ -72,11 +77,11 @@ export function ProvidersMap() {
                     <span className="block truncate text-sm font-semibold">{p.name}</span>
                     <span className="block text-xs text-(--muted)">{p.id} · {coords(p.location)}</span>
                   </span>
-                  <ProviderBadge status={p.status} stale={stale(p)} />
+                  <ProviderBadge status={p.status} stale={stale(p)} phase={p.phase} />
                 </span>
                 <span className="mt-2 block text-xs text-(--muted)">
                   Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'}
-                  {job && <> · heading to {job.id} destination</>}
+                  {job && <> · {p.phase === 'to-pickup' ? `heading to ${job.id} pickup` : `delivering ${job.id}`}</>}
                 </span>
                 <span className="sr-only">Last update {fmtDate(p.lastLocationAt)}</span>
               </button>

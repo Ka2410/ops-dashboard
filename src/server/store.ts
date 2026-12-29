@@ -43,6 +43,8 @@ function seed(): Store {
     name: `${name} Transport`,
     // 8 busy (one accepted job each), 2 available; PRV-10 goes stale (simulator skips it)
     status: i < 8 ? 'busy' : 'available',
+    phase: i < 4 ? 'to-pickup' as const : i < 8 ? 'delivering' as const : 'available' as const,
+    activeRequestId: null,
     location: scatter(i + 3),
     lastLocationAt: iso(0),
     version: 1,
@@ -81,6 +83,7 @@ function seed(): Store {
       createdAt: iso(createdAgo),
       updatedAt: iso(status === 'pending' ? createdAgo : status === 'accepted' ? acceptedAgo : finishedAgo),
       acceptedAt: status === 'accepted' || status === 'completed' ? iso(acceptedAgo) : null,
+      pickedUpAt: status === 'completed' ? iso(Math.max(1, acceptedAgo - 12)) : null,
       completedAt: status === 'completed' ? iso(finishedAgo) : null,
       cancelledAt: status === 'cancelled' ? iso(finishedAgo) : null,
       version: 1,
@@ -103,9 +106,21 @@ function seed(): Store {
     if (r.status !== 'accepted' || !r.provider) continue
     const p = providers.find((x) => x.id === r.provider!.id)!
     const t = progress[busyIdx++ % progress.length]
-    p.location = {
-      lat: r.pickup.lat + (r.destination.lat - r.pickup.lat) * t,
-      lng: r.pickup.lng + (r.destination.lng - r.pickup.lng) * t,
+    p.activeRequestId = r.id
+    if (p.phase === 'to-pickup') {
+      // Approaching the pickup point from a scattered start.
+      const start = scatter(60 + busyIdx * 3)
+      p.location = {
+        lat: start.lat + (r.pickup.lat - start.lat) * t,
+        lng: start.lng + (r.pickup.lng - start.lng) * t,
+      }
+    } else {
+      // Already picked up: en route pickup -> destination.
+      r.pickedUpAt = r.acceptedAt
+      p.location = {
+        lat: r.pickup.lat + (r.destination.lat - r.pickup.lat) * t,
+        lng: r.pickup.lng + (r.destination.lng - r.pickup.lng) * t,
+      }
     }
   }
   providers[8].location = scatter(41)

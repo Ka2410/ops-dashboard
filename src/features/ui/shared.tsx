@@ -17,7 +17,7 @@ export function StatusBadge({ status }: { status: RequestStatus }) {
     </span>
   )
 }
-export function ProviderBadge({ status, stale }: { status: Provider['status']; stale?: boolean }) {
+export function ProviderBadge({ status, stale, phase }: { status: Provider['status']; stale?: boolean; phase?: Provider['phase'] }) {
   const map = {
     available: { dot: '#22a06b', bg: 'rgba(134,239,172,.38)', text: '#14713f' },
     busy: { dot: '#2f6bff', bg: 'rgba(125,184,255,.30)', text: '#1d4fd0' },
@@ -27,7 +27,7 @@ export function ProviderBadge({ status, stale }: { status: Provider['status']; s
     <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
       style={{ background: map.bg, color: map.text }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: map.dot }} />
-      {stale ? 'Stale location' : status}
+      {stale || phase === 'offline' ? 'Stale / offline' : phase === 'to-pickup' ? 'To pickup' : phase === 'delivering' ? 'Delivering' : status}
     </span>
   )
 }

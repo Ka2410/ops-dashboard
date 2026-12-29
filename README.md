@@ -1,83 +1,151 @@
-# Ops Dashboard (FE-ASMT-001) — Routex v5
+# OpsBoard — Service Request Operations Dashboard (FE-ASMT-001)
 
-Service-request operations board: floating capsule navigation, request board,
-real Leaflet map of Cairo with live providers, request details, full table,
-and live updates over SSE. Synthetic demo data only.
+Live operations board for a service-request platform: request board, real
+road-route map of Cairo with live providers, request details, full searchable
+table, role-based permissions, notifications, and real-time updates over SSE.
+Synthetic demo data only. Next.js App Router, React, TypeScript, Tailwind,
+TanStack Query/Table, Leaflet + OpenStreetMap, OSRM road routing.
 
-## Run
+## Setup and run
 
-Node 22.12+.
+Node.js 22.12+.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+cp .env.example .env.local   # optional; defaults work
+npm run dev                  # http://localhost:3000
+npm run build && npm run start
 ```
 
-Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+Test accounts (synthetic): Operations Admin `admin@example.com` / `Admin123!`;
+Read-only Viewer `viewer@example.com` / `Viewer123!`.
 
-Test accounts (synthetic):
+## Tests
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Operations Admin | `admin@example.com` | `Admin123!` |
-| Read-only Viewer | `viewer@example.com` | `Viewer123!` |
+```bash
+npm test            # Vitest: API rules, merge/dedupe, simulator invariants, components
+npm run typecheck && npm run lint && npm run build
+npx playwright install chromium   # one-time
+npm run test:e2e    # Playwright critical flows; builds + starts on :3100, simulator frozen
+```
+
+Env vars (`.env.example`): `SESSION_TTL_SECONDS`, `COOKIE_SECURE`,
+`SIMULATOR_AUTOSTART`, `SIMULATOR_TICK_MS`, `SIMULATOR_SEED`.
 
 ## Permission matrix
 
-| Capability | Operations Admin | Read-only Viewer |
+| Capability | Admin | Viewer |
 | --- | --- | --- |
-| View board, table, details, map, live updates | ✅ | ✅ (read-only, "Read-only" indicator shown) |
-| Search / sort / filter / paginate | ✅ | ✅ |
-| Cancel a **pending** request (with confirmation) | ✅ | ❌ no cancel/action buttons anywhere |
-| Cancel API (`POST /api/requests/:id/cancel`) | 200 once, then 409 if no longer pending | 403 `FORBIDDEN` |
-| Unauthenticated API access | 401 | 401 |
+| Board, table, details, map, live updates, notifications | ✅ | ✅ (Read-only indicator) |
+| Search / sort / filter / paginate / export CSV | ✅ | ✅ |
+| Assign nearest provider (pending) | ✅ | ❌ no action buttons anywhere |
+| Cancel pending request (confirmation) | ✅ | ❌ |
+| `POST /api/requests/:id/assign-nearest` | 200 once; 409 not pending / no provider | 403 |
+| `POST /api/requests/:id/cancel` | 200 once; 409 not pending | 403 |
+| Unauthenticated | 401 | 401 |
 
-Permissions are enforced in the mock API (`requireUser(req, 'admin')` on the
-cancel route, 409 for non-pending, origin check, session expiry closing the
-SSE stream) **and** in the UI (viewer never sees a cancel button). Protected
-routes redirect to `/login`; expired sessions return to login with a notice.
+Enforced in the mock API (`requireUser(req,'admin')`, origin check,
+401/403/404/409) and mirrored in the UI — hiding buttons is never the
+security boundary. Protected routes redirect to `/login`; expired sessions
+return to login and the SSE stream closes.
 
-## Map
+## Logistics simulation state machine
 
-Real Leaflet map (client-only via `next/dynamic`, `ssr: false`; Leaflet CSS
-imported in the map component), CARTO light tiles
-(`basemaps.cartocdn.com/light_all`, dark tiles in dark theme) with OSM/CARTO
-attribution. All markers are `divIcon`s at true seeded Cairo coordinates
-(lat ~30.00–30.09, lng ~31.19–31.26): gradient provider avatars with status
-rings, stale provider faded with a clock badge, busy heading arrow + dashed
-line to its job destination, Nearest + distance chips, hover tooltips, click
-to open the provider card. Selected request shows pickup/destination pins and
-a blue curved route with glow and draw animation; the camera fits the route,
-and opening/closing details resizes (`invalidateSize`) and refits the map.
-Provider positions glide between SSE updates (rAF interpolation).
-`prefers-reduced-motion` disables draw/glide/entrance animation.
+One simulator tick = 3s of accelerated demo time.
 
-## Ordering & data
+```
+Provider: available ─dispatch─▶ to-pickup ─arrive+pause─▶ delivering
+          ▲                                                    │
+          └────────────── delivered + pause ◀──────────────────┘
+Request:  pending ─assigned─▶ accepted ─picked up─▶ accepted ─delivered─▶ completed
+          cancelled: admin only, while pending
+```
 
-36 seeded requests (12 pending, 8 accepted, 10 completed, 6 cancelled),
-10 providers (8 busy, 2 available, one goes stale). Statuses interleave by
-request time — recent work is mostly pending/accepted, older work mostly
-completed/cancelled, never grouped. Board and table default to
-`createdAt` descending; the first pending request is auto-selected on load so
-its route is visible immediately. A simulator ticks provider locations and
-request transitions every 3s over SSE (dedupe + version merge + resync on
-reconnect/epoch change).
+Invariants: a busy provider always has exactly one active shipment
+(`activeRequestId`); an available provider has none; no request is ever
+double-assigned. Seed state starts mid-cycle: 4 providers heading to pickup,
+4 delivering, 2 available, a moderate pending queue, completed history.
 
-## Layout
+- **Arrivals**: a new pending request every ~21–39s while pending is below
+  the cap (14), with toast / Dynamic Island / bell notification.
+- **Auto-dispatch**: a provider free for ~6s takes the nearest pending
+  request while pending is above the floor (4), so the queue stays in a
+  believable band — never all free with work waiting, never drained.
+- **Manual dispatch**: Admin "Assign Nearest Provider" performs the same
+  transition immediately via `POST /api/requests/:id/assign-nearest`
+  (nearest available non-stale provider to pickup); shared 409 guards mean
+  manual and auto dispatch cannot conflict.
+- **Movement**: providers travel to pickup first, pause, then to
+  destination, pause, then become available. The client snaps progress onto
+  OSRM road geometry with heading along the road; labels show the phase
+  (To pickup / Delivering / Available / Stale-offline).
+- **Stale cycle**: one provider periodically stops reporting while available
+  (~45s, location marked stale, excluded from assignment), then recovers.
+- **Events**: created, assigned, picked up, delivered, cancelled, stale and
+  recovered transitions publish SSE events feeding notifications, the
+  Dynamic Island pill, and toasts. Counts always derive from the entities.
 
-One floating glass capsule nav on the left (logo, board/tracking/table/
-providers icons with light-blue active squares, pending bell badge, live dot,
-theme toggle, avatar with role badge); bottom bar on mobile. Board, map,
-details, search and table are floating rounded cards; details shrinks the map
-on desktop and becomes a bottom sheet on mobile. Light/dark themes with a
-toggle. Full table below the board: search, status filter, API sorting and
-pagination, summary counts, empty/error states, toasts, keyboard navigation
-(Ctrl+K search, arrow keys on the board).
+## Features
 
-## Limitations
+- Board: mixed-by-time cards, one search, status chips, SLA badge (pending
+  over 30 min), hover route preview without camera movement, click for
+  details, no auto-selection. Each control has exactly one job: nav is
+  Board / Providers / All Requests; bell is notifications, not a filter.
+- Map: real Leaflet/OSM; selected route follows roads (OSRM cached,
+  curved fallback offline); busy providers' remaining road routes; nearest
+  chip with road distance; Dynamic-Island live pill expands on events.
+- Details: stats, progress timeline; admin Assign Nearest + Cancel as
+  distinct actions; viewer read-only message only.
+- Table: API search/filter/sort/pagination, summary counts incl. SLA
+  breaches, CSV export of current filter.
+- Keyboard: Ctrl/Cmd+K search, arrows + Enter on board, `?` help, Esc closes.
+- Design: Apple-style separated floating glass clusters, 8pt spacing, strict
+  type hierarchy, 20–28px radii, press/hover feedback, friendly empty
+  states, light theme with dark floating controls, softened dark theme with
+  dark-glass controls (no white), responsive, reduced-motion respected.
 
-Single Node process; in-memory store and sessions reset on restart. Map tiles
-need internet access. Not done yet: component/E2E tests, full security and
-architecture notes.
+## Architecture
 
-AI tools used: Claude / Muse (requirement analysis, planning, implementation).
+- `src/app` — pages (`/`, `/map` providers, `/requests/[id]`, `/login`) and
+  mock REST handlers (`/api/auth/*`, `/api/requests`, `/:id`, `/:id/cancel`,
+  `/:id/assign-nearest`, `/summary`, `/api/providers`, `/api/events` SSE).
+- `src/server` — seeded in-memory store (36 requests, 10 providers across
+  Cairo), sessions, domain logic, event bus, deterministic simulator.
+- `src/features` — board/table/details, Leaflet map + OSRM routing, live
+  SSE provider with notifications, app shell, shared primitives.
+- `src/shared/types.ts` — domain + live-event types.
+
+## Real-time synchronization
+
+SSE sends `hello` (store epoch), `ping` heartbeats, and `update` events with
+`eventId`, `epoch`, `entityId`, `version`, full entity. Client dedupes by
+`eventId`, merges by version (stale/older events never overwrite newer
+state), and resyncs on reconnect/epoch change by cancelling in-flight
+queries then refetching — a late REST response cannot win. Watchdog +
+backoff reconnect; 401 returns to login; connection state is visible and
+announced. Markers interpolate between updates along road geometry.
+
+## Security notes
+
+Opaque server-side session IDs in an `httpOnly` cookie; in production set
+`COOKIE_SECURE=true`, `SameSite=Lax/Strict`, short TTL, rotate on login.
+Mutations verify `Origin` vs `Host` (CSRF defense for this cookie mock API);
+production should add CSRF tokens or Strict + custom-header checks.
+Authorization is server-side on every route. No secrets in client code;
+credentials and data are synthetic.
+
+## Assumptions and limitations
+
+Single Node process; in-memory state resets on restart. Tiles/OSRM need
+internet (offline route fallback, approximate distances labelled).
+Assign-nearest ranks by straight-line distance to pickup (road distance
+shown in UI); production would rank by routed ETA. Notifications are
+session-local. Simulation time is accelerated for demonstration.
+
+## AI-assisted development disclosure
+
+AI tools (Claude / Muse) were used for requirement analysis, planning,
+implementation, design iteration, and tests, as permitted by the brief. The
+candidate understands and can explain the implementation: architecture,
+permissions, state machine, real-time merge/resync, routing, and tests are
+documented above.

@@ -35,3 +35,22 @@ it('filters by status and paginates', async () => {
 it('returns 400 for an invalid query', async () => {
   expect((await list(req('/api/requests?page=0', admin()), undefined)).status).toBe(400)
 })
+
+import { POST as assign } from '@/app/api/requests/[id]/assign-nearest/route'
+const doAssign = (id: string, s?: string) =>
+  assign(req(`/api/requests/${id}/assign-nearest`, s, 'POST'), { params: Promise.resolve({ id }) })
+
+it('lets an admin assign the nearest provider to a pending request, only once', async () => {
+  const s = admin()
+  const res = await doAssign('REQ-1001', s)
+  expect(res.status).toBe(200)
+  const body = await res.json()
+  expect(body.data.status).toBe('accepted')
+  expect(body.data.provider).not.toBeNull()
+  expect((await doAssign('REQ-1001', s)).status).toBe(409)
+})
+it('rejects unauthorized assignment', async () => {
+  expect((await doAssign('REQ-1001')).status).toBe(401)
+  expect((await doAssign('REQ-1001', viewer())).status).toBe(403)
+  expect((await doAssign('REQ-9999', admin())).status).toBe(404)
+})

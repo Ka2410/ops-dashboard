@@ -1,22 +1,19 @@
 'use client'
-import { useQuery } from '@tanstack/react-query'
-import { Bell, Eye, LayoutGrid, List, LogOut, MapPin, Route, ShieldCheck, Users } from 'lucide-react'
+import { Bell, Eye, LayoutGrid, List, LogOut, Route, ShieldCheck, Users, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { api } from '@/lib/api'
-import { useLiveState } from '@/features/live/LiveProvider'
+import { useLiveState, useNotifications } from '@/features/live/LiveProvider'
 import { ThemeToggle, initials } from './shared'
-import type { RequestStatus, Role } from '@/shared/types'
+import type { Role } from '@/shared/types'
 
 const NAV = [
-  { href: '/', label: 'Request Board', match: (p: string) => p === '/' || p.startsWith('/requests'),
+  { href: '/', label: 'Board', match: (p: string) => p === '/' || p.startsWith('/requests'),
     icon: <LayoutGrid size={19} aria-hidden /> },
-  { href: '/map', label: 'Tracking', match: (p: string) => p === '/map',
-    icon: <MapPin size={19} aria-hidden /> },
+  { href: '/map', label: 'Providers', match: (p: string) => p === '/map',
+    icon: <Users size={19} aria-hidden /> },
   { href: '/#table', label: 'All Requests', match: () => false,
     icon: <List size={19} aria-hidden /> },
-  { href: '/map', label: 'Providers', match: () => false,
-    icon: <Users size={19} aria-hidden /> },
 ]
 
 const itemCls = (active: boolean) =>
@@ -42,11 +39,16 @@ function Tip({ label }: { label: string }) {
 export function AppShell({ user, children }: { user: { email: string; role: Role }; children: React.ReactNode }) {
   const pathname = usePathname()
   const live = useLiveState()
-  const counts = useQuery({
-    queryKey: ['requests', 'summary'],
-    queryFn: () => api<{ data: Record<RequestStatus, number> }>('/api/requests/summary'),
-  })
-  const pending = counts.data?.data.pending ?? 0
+  const { items: notifications, unread, markAllRead } = useNotifications()
+  const [bellOpen, setBellOpen] = useState(false)
+  const bellRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!bellOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBellOpen(false) }
+    const onClick = (e: MouseEvent) => { if (!bellRef.current?.contains(e.target as Node)) setBellOpen(false) }
+    addEventListener('keydown', onKey); addEventListener('mousedown', onClick)
+    return () => { removeEventListener('keydown', onKey); removeEventListener('mousedown', onClick) }
+  }, [bellOpen])
   const liveColor = live === 'live' ? '#22a06b' : live === 'offline' ? '#e5484d' : '#f5b301'
   const displayName = user.email.split('@')[0].replace(/[._-]/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
@@ -88,15 +90,39 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
 
         {/* Bell / live / theme / sign-out capsule */}
         <div className={`${cluster} pop-in`} style={{ animationDelay: '120ms' }}>
-          <Link href="/?status=pending" aria-label={`Pending requests, ${pending} waiting`} title="Pending requests"
-            className={itemCls(false)}>
-            <Bell size={19} aria-hidden />
-            {pending > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-(--float-solid)"
-                aria-hidden>{pending}</span>
+          <div ref={bellRef} className="relative">
+            <button type="button" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={bellOpen}
+              onClick={() => { setBellOpen((v) => !v); if (!bellOpen) markAllRead() }}
+              className={itemCls(bellOpen)}>
+              <Bell size={19} aria-hidden />
+              {unread > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-(--float-solid)" aria-hidden>{unread}</span>
+              )}
+              <Tip label="Notifications" />
+            </button>
+            {bellOpen && (
+              <div role="dialog" aria-label="Notifications" className="glass pop-in absolute bottom-full left-1/2 z-50 mb-3 w-[min(84vw,320px)] -translate-x-1/2 rounded-[24px] border border-(--border) p-4 text-(--text) shadow-(--shadow-float) lg:top-0 lg:bottom-auto lg:left-full lg:mb-0 lg:ml-4 lg:translate-x-0">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold tracking-tight">Notifications</h2>
+                  <button type="button" aria-label="Close notifications" onClick={() => setBellOpen(false)} className="rounded-full p-1.5 text-(--muted) hover:bg-(--chip) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={15} /></button>
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="mt-3 text-sm text-(--muted)">No live events yet. New, completed, assigned and stale-provider events will appear here.</p>
+                ) : (
+                  <ul className="nice-scroll mt-3 flex max-h-[320px] flex-col gap-1 overflow-y-auto">
+                    {notifications.map((n) => (
+                      <li key={n.id} className="flex items-start gap-2.5 rounded-2xl px-2.5 py-2 text-sm hover:bg-(--chip)/70">
+                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: { new: '#f5b301', completed: '#22a06b', cancelled: '#e5484d', assigned: '#2f6bff', 'picked-up': '#7c5cff', stale: '#9aa0aa', recovered: '#22a06b' }[n.kind] }} />
+                        <span className="min-w-0 flex-1 font-medium">{n.text}
+                          <span className="block text-[11px] font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
-            <Tip label={`${pending} pending`} />
-          </Link>
+          </div>
           <span className="group relative hidden h-11 w-11 shrink-0 items-center justify-center lg:flex" role="status"
             aria-label={`Live connection ${live}`} title={`Live: ${live}`}>
             <span className="relative flex h-2.5 w-2.5">

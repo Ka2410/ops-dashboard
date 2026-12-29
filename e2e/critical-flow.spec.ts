@@ -1,0 +1,28 @@
+import { expect, test } from '@playwright/test'
+
+async function login(page: import('@playwright/test').Page, email: string, password: string) {
+  await page.goto('/login')
+  await page.getByLabel(/email/i).fill(email)
+  await page.getByLabel(/password/i).fill(password)
+  await page.getByRole('button', { name: /sign in|log in/i }).click()
+  await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
+}
+
+test('admin can filter, open details and cancel a pending request', async ({ page }) => {
+  await login(page, 'admin@example.com', 'Admin123!')
+  await page.getByRole('button', { name: 'pending', exact: true }).first().click()
+  await page.getByRole('button', { name: 'View Details' }).first().click()
+  await expect(page.getByRole('button', { name: 'Assign Nearest Provider' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel Request' }).click()
+  await page.getByRole('button', { name: 'Yes, cancel' }).click()
+  await expect(page.getByText(/cancelled/)).toBeVisible()
+})
+
+test('viewer is read-only and cannot cancel or assign', async ({ page }) => {
+  await login(page, 'viewer@example.com', 'Viewer123!')
+  await expect(page.getByText('Read-only').first()).toBeVisible()
+  await page.getByRole('button', { name: 'pending', exact: true }).first().click()
+  await page.getByRole('button', { name: 'View Details' }).first().click()
+  await expect(page.getByRole('button', { name: 'Cancel Request' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Assign Nearest Provider' })).toHaveCount(0)
+})
