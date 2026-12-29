@@ -8,6 +8,7 @@ import { RealMap } from '@/features/providers/RealMap'
 import { ReadOnlyPill, StatusBadge, coords, distanceKm, fmtDate, useNow } from '@/features/ui/shared'
 import { api, ApiError } from '@/lib/api'
 import type { Provider, Role, ServiceRequest } from '@/shared/types'
+import { AssignmentExplanation } from '@/features/copilot/Copilot'
 
 export function Details({ id }: { id: string }) {
   const client = useQueryClient()
@@ -85,7 +86,7 @@ export function Details({ id }: { id: string }) {
           <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
             {r.priceEgp != null && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Price <strong>EGP {r.priceEgp}</strong> · {r.zone}{r.outOfZone ? ' (out-of-zone rate)' : ''}</p>}
             {r.etaLow != null && r.status === 'accepted' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">ETA <strong>{r.etaLow}–{r.etaHigh} min</strong></p>}
-            {r.dispatchReason && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Why this courier: {r.dispatchReason}</p>}
+            {r.provider && <AssignmentExplanation requestId={r.id} fallback={r.dispatchReason} />}
             {r.batchId && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Batched trip {r.batchId} · stop {r.batchStop}</p>}
             {r.proofCode && r.status === 'completed' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Proof of delivery code <strong>{r.proofCode}</strong></p>}
             <a href={`/track/${r.id}`} target="_blank" rel="noreferrer" className="rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>

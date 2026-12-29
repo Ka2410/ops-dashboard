@@ -1,5 +1,5 @@
 'use client'
-import { Bell, Eye, LayoutGrid, List, LogOut, ScrollText, ShieldCheck, Users, X } from 'lucide-react'
+import { Bell, Eye, LayoutGrid, List, LogOut, ScrollText, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -7,6 +7,7 @@ import { useLiveState, useNotifications } from '@/features/live/LiveProvider'
 import { ThemeToggle } from './shared'
 import { LogoMark, UserAvatar } from './Logo'
 import type { Role } from '@/shared/types'
+import { Copilot } from '@/features/copilot/Copilot'
 
 const NAV = [
   { href: '/', label: 'Board', match: (p: string) => p === '/',
@@ -44,6 +45,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
   const live = useLiveState()
   const { items: notifications, unread, markAllRead } = useNotifications()
   const [bellOpen, setBellOpen] = useState(false)
+  const [copilotOpen, setCopilotOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
   const [backLive, setBackLive] = useState(false)
   const prevLive = useRef(live)
@@ -105,7 +107,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
           })}
         </div>
 
-        {/* Bell / live / theme / sign-out capsule */}
+        {/* Bell / copilot / live / theme / sign-out capsule */}
         <div className={`${cluster} pop-in`} style={{ animationDelay: '120ms' }}>
           <div ref={bellRef} data-tour="bell" className="relative">
             <button type="button" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={bellOpen}
@@ -140,6 +142,11 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
               </div>
             )}
           </div>
+          <button type="button" onClick={() => setCopilotOpen((v) => !v)} aria-expanded={copilotOpen}
+            aria-label="AI Ops Copilot" title="AI Ops Copilot" className={itemCls(copilotOpen)}>
+            <Sparkles size={20} aria-hidden />
+            <Tip label="AI Ops Copilot" />
+          </button>
           <span className="group relative hidden h-11 w-11 shrink-0 items-center justify-center md:flex" role="status"
             aria-label={`Live connection ${live}`} title={`Live: ${live}`}>
             <span className="relative flex h-2.5 w-2.5">
@@ -148,7 +155,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             </span>
             <Tip label={live === 'live' ? 'Live updates on' : `Connection: ${live}`} />
           </span>
-          <span className="group relative hidden shrink-0 min-[400px]:block" title="Toggle theme">
+          <span className="group relative hidden shrink-0 md:block" title="Toggle theme">
             <ThemeToggle className="h-10 w-10 rounded-full text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text) min-[400px]:h-11 min-[400px]:w-11" />
             <Tip label="Theme" />
           </span>
@@ -194,6 +201,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
           {backLive ? 'Back live — data resynced' : live === 'offline' ? 'You are offline — showing last known data' : 'Reconnecting… data stays visible'}
         </p>
       )}
+      <Copilot role={user.role} open={copilotOpen} onClose={() => setCopilotOpen(false)} />
       <main className="relative z-10 min-w-0 pb-24 md:pb-0 md:pl-[92px] xl:pl-[104px]">{children}</main>
     </div>
   )

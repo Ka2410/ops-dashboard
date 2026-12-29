@@ -1,0 +1,177 @@
+'use client'
+import { Send, Sparkles, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/api'
+import type { Role } from '@/shared/types'
+
+type Action = { type: 'assign-nearest' | 'reassign'; requestId: string; label: string }
+type Msg = { from: 'user' | 'ai'; text: string; snapshotAt?: string; ai?: boolean; demo?: boolean; action?: Action | null }
+
+const CHIPS = ['What is the riskiest request right now?', 'Who is the nearest available provider?', 'إيه أخطر طلب دلوقتي؟', 'Daily summary']
+
+export function Copilot({ role, open, onClose }: { role: Role; open: boolean; onClose: () => void }) {
+  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState<Action | null>(null)
+  const [notice, setNotice] = useState('')
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [msgs, busy, open])
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  const ask = async (raw: string) => {
+    const question = raw.trim()
+    if (!question || busy) return
+    setInput('')
+    setMsgs((m) => [...m, { from: 'user', text: question }])
+    setBusy(true)
+    try {
+      const res = await api<{ data: { answer: string; ai: boolean; demo?: boolean; snapshotAt: string; action: Action | null } }>(
+        '/api/copilot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) })
+      setMsgs((m) => [...m, { from: 'ai', text: res.data.answer, ai: res.data.ai, demo: res.data.demo, snapshotAt: res.data.snapshotAt, action: res.data.action }])
+    } catch {
+      setMsgs((m) => [...m, { from: 'ai', text: 'Could not reach the copilot. The dashboard is unaffected — try again.', ai: false }])
+    } finally { setBusy(false) }
+  }
+
+  const execute = async (action: Action) => {
+    setConfirming(null); setBusy(true); setNotice('')
+    try {
+      await api(`/api/requests/${action.requestId}/${action.type}`, { method: 'POST' })
+      await api('/api/copilot', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'action-executed', requestId: action.requestId, actionType: action.type }) }).catch(() => null)
+      setNotice(`Done: ${action.label}`)
+      setMsgs((m) => m.map((x) => x.action === action ? { ...x, action: null } : x))
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Action failed')
+    } finally { setBusy(false) }
+  }
+
+  if (!open) return null
+  return (
+      <>
+        <section role="dialog" aria-label="AI Ops Copilot"
+          className="glass-panel pop-in fixed inset-x-3 bottom-40 z-[640] flex max-h-[62dvh] flex-col overflow-hidden rounded-[28px] shadow-(--shadow-float) sm:inset-x-auto sm:right-4 sm:w-[min(92vw,400px)] md:top-4 md:right-4 md:bottom-4 md:max-h-none">
+          <header className="flex items-center gap-2 px-5 pt-4 pb-2">
+            <Sparkles size={18} aria-hidden className="text-(--accent)" />
+            <h2 className="flex-1 text-[15px] font-extrabold tracking-tight">Ops Copilot</h2>
+            <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[10px] font-bold text-(--muted)">AI · live data</span>
+            <button type="button" onClick={onClose} aria-label="Close copilot"
+              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <X size={16} aria-hidden />
+            </button>
+          </header>
+          <div ref={listRef} className="nice-scroll min-h-[120px] flex-1 overflow-y-auto px-4 pb-2" aria-live="polite">
+            {msgs.length === 0 && (
+              <p className="px-1 py-2 text-[13px] text-(--muted)">
+                Ask about requests, providers, SLA or dispatch. Answers come from live system data only.
+                {role === 'viewer' && ' You are read-only: questions only, no actions.'}
+              </p>
+            )}
+            {msgs.map((m, i) => (
+              <div key={i} className={`mb-2 flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[88%] rounded-[20px] px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${
+                  m.from === 'user' ? 'btn-primary text-white' : 'bg-(--chip)/80'}`}>
+                  {m.text}
+                  {m.from === 'ai' && (
+                    <span className="mt-1.5 block text-[10px] font-semibold text-(--muted)">
+                      {m.ai ? 'AI answer' : m.demo ? 'Demo answer · add a free Gemini key for full AI' : 'System answer'} · snapshot {m.snapshotAt ? new Date(m.snapshotAt).toLocaleTimeString() : ''}
+                    </span>
+                  )}
+                  {m.action && role === 'admin' && (
+                    <button type="button" disabled={busy} onClick={() => setConfirming(m.action!)}
+                      className="mt-2 block rounded-full bg-(--card) px-3.5 py-1.5 text-xs font-bold text-(--accent) shadow-(--shadow-card) transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
+                      {m.action.label}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {busy && <p role="status" className="px-1 py-1 text-xs text-(--muted)">Thinking from live data…</p>}
+            {notice && <p role="status" className="px-1 py-1 text-xs font-semibold text-(--accent)">{notice}</p>}
+            {confirming && (
+              <div role="alertdialog" aria-label="Confirm action" className="mb-2 rounded-[20px] bg-(--chip) p-3.5 text-[13px]">
+                <p className="font-semibold">{confirming.label}?</p>
+                <p className="mt-0.5 text-xs text-(--muted)">This runs the real operation and is recorded in the audit log.</p>
+                <div className="mt-2.5 flex gap-2">
+                  <button type="button" onClick={() => execute(confirming)}
+                    className="btn-primary flex-1 rounded-full py-2 text-xs font-bold text-white active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Yes, do it</button>
+                  <button type="button" onClick={() => setConfirming(null)}
+                    className="flex-1 rounded-full bg-(--card) py-2 text-xs font-bold active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Cancel</button>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5 px-4 pb-2">
+            {CHIPS.map((c) => (
+              <button key={c} type="button" disabled={busy} onClick={() => ask(c)}
+                className="rounded-full bg-(--chip) px-3 py-1.5 text-[11px] font-semibold transition hover:opacity-80 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">{c}</button>
+            ))}
+          </div>
+          <form className="flex items-center gap-2 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
+            <label className="sr-only" htmlFor="copilot-input">Ask the Ops Copilot</label>
+            <input id="copilot-input" value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000}
+              placeholder="Ask about operations…" autoComplete="off"
+              className="h-11 min-w-0 flex-1 rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
+            <button type="submit" disabled={busy || !input.trim()} aria-label="Send question"
+              className="btn-primary flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              <Send size={17} aria-hidden />
+            </button>
+          </form>
+        </section>
+      </>
+  )
+}
+
+export function AssignmentExplanation({ requestId, fallback }: { requestId: string; fallback?: string | null }) {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    api<{ data: { answer: string; ai: boolean; demo?: boolean } }>('/api/copilot', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'explain', requestId }),
+    }).then((r) => { if (live) setText(r.data.answer) }).catch(() => {})
+    return () => { live = false }
+  }, [requestId])
+  if (!text && !fallback) return null
+  return (
+    <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">
+      <Sparkles size={13} aria-hidden className="mr-1.5 inline text-(--accent)" />
+      {text ?? `Why this courier: ${fallback}`}
+    </p>
+  )
+}
+
+export function DailySummary() {
+  const q = useQuery({
+    queryKey: ['copilot-summary'],
+    queryFn: () => api<{ data: { answer: string; ai: boolean; demo?: boolean } }>('/api/copilot', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'summary' }),
+    }),
+    staleTime: 60_000,
+  })
+  const text = q.data?.data.answer ?? (q.isError ? 'Summary unavailable right now. Operations data above is live.' : '')
+  return (
+    <div className="mx-4 mb-3 rounded-[20px] bg-(--chip)/70 px-4 py-3">
+      <div className="flex items-center gap-2">
+        <Sparkles size={14} aria-hidden className="text-(--accent)" />
+        <p className="flex-1 text-xs font-extrabold tracking-tight">Daily summary{q.data?.data.ai ? ' · AI' : q.data?.data.demo ? ' · Demo' : ''}</p>
+        <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}
+          className="rounded-full bg-(--card) px-3 py-1 text-[11px] font-bold transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          {q.isFetching ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+      <p className="mt-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-(--muted)" aria-live="polite">
+        {text || 'Loading summary…'}
+      </p>
+    </div>
+  )
+}

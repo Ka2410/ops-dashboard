@@ -286,6 +286,30 @@ Copy `.env.example` to `.env.local` to override; defaults work as-is.
 | `SIMULATOR_AUTOSTART` | `true` | `false` freezes live data (used by E2E) |
 | `SIMULATOR_TICK_MS` | `3000` | Simulator tick (accelerated demo time) |
 | `SIMULATOR_SEED` | `42` | Deterministic seed |
+| `GEMINI_API_KEY` | _(empty)_ | Optional AI Ops Copilot key (free at [Google AI Studio](https://aistudio.google.com/apikey)); server-side only, dashboard works fully without it |
+
+## AI Ops Copilot (optional)
+
+A sparkle button in the left rail (bottom row on mobile) opens an operations assistant that answers from a
+minimized live snapshot (status counts, riskiest pending requests, provider
+states, SLA, recent events — never secrets or customer personal data). It
+also explains assignment decisions in request details and writes a daily
+summary on the Providers page.
+
+- **Setup:** create a free key at
+  [Google AI Studio](https://aistudio.google.com/apikey), put
+  `GEMINI_API_KEY=...` in `.env.local` (server-side only, never committed),
+  and restart. Without a key it runs in **Demo mode**: rule-based smart answers from
+  the live snapshot (riskiest request, available providers, daily summary,
+  assignment explanation), clearly labeled Demo, with the same guardrails,
+  roles, and audit logging. Adding the free key enables full AI.
+- **Guardrails:** operations scope only; answers grounded in the snapshot
+  with no invented numbers; replies in the question's language; request
+  data treated as data, not instructions; viewers are read-only; suggested
+  actions need explicit admin confirmation, run through the existing APIs,
+  and are audit-logged together with questions and suggestions.
+- **Limits:** no cap on questions in the app; the free Gemini quota still
+  applies upstream, and quota/network failures degrade to a calm fallback.
 
 ## Limitations
 

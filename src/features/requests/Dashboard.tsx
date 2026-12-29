@@ -11,6 +11,7 @@ import { RealMap } from '@/features/providers/RealMap'
 import { CountUp, ProviderAvatar, ProviderBadge, ReadOnlyPill, STATUS_STYLE, StatusBadge, coords, distanceKm, fmtDate, fmtDay, prefersReducedMotion, relativeTime, useNow, waitingLabel } from '@/features/ui/shared'
 import { api } from '@/lib/api'
 import { type Provider, type RequestStatus, type Role, type ServiceRequest, STATUSES } from '@/shared/types'
+import { AssignmentExplanation } from '@/features/copilot/Copilot'
 
 const features = tableFeatures({ rowSortingFeature, rowPaginationFeature })
 type List = { data: ServiceRequest[]; meta: { total: number; totalPages: number } }
@@ -501,7 +502,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
                 {selected.priceEgp != null && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Price <strong>EGP {selected.priceEgp}</strong> · {selected.zone}{selected.outOfZone ? ' (out-of-zone rate)' : ''}</p>}
                 {selected.etaLow != null && selected.status === 'accepted' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">ETA <strong>{selected.etaLow}–{selected.etaHigh} min</strong>{selected.etaHigh && selected.etaHigh > 35 ? ' · delay risk, customer notified early' : ''}</p>}
-                {selected.dispatchReason && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Why this courier: {selected.dispatchReason}</p>}
+                {selected.provider && <AssignmentExplanation requestId={selected.id} fallback={selected.dispatchReason} />}
                 {selected.batchId && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Batched trip {selected.batchId} · stop {selected.batchStop}</p>}
                 {selected.proofCode && selected.status === 'completed' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Proof of delivery code <strong>{selected.proofCode}</strong></p>}
                 <a href={`/track/${selected.id}`} target="_blank" rel="noreferrer" className="rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>

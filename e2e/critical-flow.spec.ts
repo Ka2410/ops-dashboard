@@ -79,5 +79,13 @@ for (const width of [360, 430, 768, 1024, 1280]) {
     const minus = await page.getByRole('button', { name: 'Zoom out' }).boundingBox()
     expect(panel && plus && panel.y + panel.height <= plus.y - 8).toBeTruthy() // clean gap, no overlap
     expect(plus && minus && plus.y + plus.height <= minus.y - 8).toBeTruthy() // clean gap, no overlap
+    const copilot = await page.getByRole('button', { name: 'AI Ops Copilot' }).boundingBox()
+    const attribution = await page.locator('.leaflet-control-attribution').boundingBox()
+    const overlaps = (a: typeof copilot, b: typeof copilot) => !!a && !!b &&
+      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+    expect(copilot).toBeTruthy()
+    expect(overlaps(copilot, plus)).toBe(false)
+    expect(overlaps(copilot, minus)).toBe(false)
+    expect(overlaps(copilot, attribution)).toBe(false)
   })
 }

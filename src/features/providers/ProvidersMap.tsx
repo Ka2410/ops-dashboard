@@ -6,6 +6,7 @@ import { ProviderAvatar, ProviderBadge, ReadOnlyPill, coords, fmtDate, relativeT
 import { api } from '@/lib/api'
 import type { Provider, Role, ServiceRequest } from '@/shared/types'
 import { RealMap } from './RealMap'
+import { DailySummary } from '@/features/copilot/Copilot'
 
 export function ProvidersMap() {
   const now = useNow(5000)
@@ -57,6 +58,7 @@ export function ProvidersMap() {
               className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
           </label>
         </div>
+        <DailySummary />
         {providers.length === 0 && (
           <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
         )}
