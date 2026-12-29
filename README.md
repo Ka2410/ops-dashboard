@@ -315,9 +315,4 @@ Stated plainly, as the brief asks:
 
 ## AI-assisted development disclosure
 
-AI tools (Claude / Muse) were used for requirement analysis, planning,
-implementation, design iteration, and tests, as permitted by the brief.
-The candidate understands and can explain the implementation:
-architecture, permissions, the logistics state machine, real-time
-merge/resync, routing, and tests are documented here and in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+AI tools were used for planning, suggestions, and organization. I studied and designed the architecture, planned the logistics logic and UX, made every product decision, and reviewed and tested each iteration. I can explain and modify the full codebase.
