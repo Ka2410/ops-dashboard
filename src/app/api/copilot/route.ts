@@ -26,7 +26,7 @@ export const POST = route(async (req) => {
   if (body.mode === 'explain') {
     const r = body.requestId ? store().requests.get(body.requestId) : undefined
     if (!r) throw new HttpError(404, 'NOT_FOUND', 'Request not found')
-    question = `Explain in 2-3 sentences why courier ${r.provider?.name ?? '(none yet)'} fits request ${r.id} (status ${r.status}, zone ${r.zone ?? 'unknown'}, dispatch reason: ${r.dispatchReason ?? 'not recorded'}, ETA ${r.etaLow ?? '?'}–${r.etaHigh ?? '?'} min), and what to watch. Use only these facts and the snapshot.`
+    question = `Explain in 2-3 sentences why courier ${r.provider?.name ?? '(none yet)'} fits request ${r.id} (status ${r.status}, zone ${r.zone ?? 'unknown'}, dispatch reason: ${r.dispatchReason ?? 'not recorded'}, ETA ${r.etaLow != null ? `${r.etaLow}–${r.etaHigh} min` : 'not recorded'}), and what to watch. Use only these facts and the snapshot.`
   }
   if (!question) throw new HttpError(400, 'BAD_REQUEST', 'Question is required')
   if (question.length > 1000) question = question.slice(0, 1000)
@@ -41,7 +41,7 @@ export const POST = route(async (req) => {
   if (!hasGeminiKey()) {
     demo = true
     answer = body.mode === 'explain'
-      ? (() => { const r = store().requests.get(body.requestId!)!; return `Why this courier: ${r.dispatchReason ?? 'best dispatch score by distance, ETA, status and load'}. Watch the ETA (${r.etaLow ?? '?'}–${r.etaHigh ?? '?'} min) and provider status. (Demo mode — add a free GEMINI_API_KEY for full AI explanations.)` })()
+      ? (() => { const r = store().requests.get(body.requestId!)!; const eta = r.etaLow != null ? `${r.etaLow}–${r.etaHigh} min` : 'being recalculated from the live route'; return `Why this courier: ${r.dispatchReason ?? 'best dispatch score by distance, ETA, status and load'}. Watch the ETA (${eta}) and provider status. (Demo mode: rule-based explanation from live data.)` })()
       : demoAnswer(question, snapshot)
   } else {
     try {

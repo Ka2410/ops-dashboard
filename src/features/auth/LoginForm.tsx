@@ -54,6 +54,10 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
   const [picked, setPicked] = useState<Role | null>(null)
   useEffect(() => {
     try { if (!localStorage.getItem(WELCOME_KEY)) location.replace('/welcome') } catch { /* private mode */ }
+    const clear = () => { const f = formRef.current; if (!f) return
+      ;(f.elements.namedItem('email') as HTMLInputElement).value = ''
+      ;(f.elements.namedItem('password') as HTMLInputElement).value = ''; setPicked(null) }
+    clear(); addEventListener('pageshow', clear); return () => removeEventListener('pageshow', clear)
   }, [])
   const login = useMutation({
     mutationFn: (form: FormData) => api('/api/auth/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) }),
@@ -103,11 +107,11 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
               ))}
             </div>
             <label className="mt-5 block text-sm font-medium">Email
-              <input name="email" type="email" required autoComplete="username" placeholder="admin@example.com"
+              <input name="email" type="email" required autoComplete="off" placeholder="admin@example.com"
                 className="mt-2 h-[52px] w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
             <label className="mt-4 block text-sm font-medium">Password
-              <input name="password" type="password" required autoComplete="current-password" placeholder="••••••••"
+              <input name="password" type="password" required autoComplete="new-password" placeholder="••••••••"
                 className="mt-2 h-[52px] w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
             {login.error && <p role="alert" className="mt-4 rounded-[20px] bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{login.error.message}</p>}

@@ -30,7 +30,7 @@ describe('copilot guardrails', () => {
 
   it('no-key fallback explains setup and gives snapshot facts', () => {
     const text = fallbackAnswer(buildSnapshot(), 'no-key')
-    expect(text).toMatch(/GEMINI_API_KEY/)
+    expect(text).not.toMatch(/GEMINI_API_KEY/)
     expect(text).toMatch(/pending/)
     expect(fallbackAnswer(buildSnapshot(), 'error')).toMatch(/unaffected/)
   })

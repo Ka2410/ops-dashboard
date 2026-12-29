@@ -5,7 +5,7 @@ import { Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Coords, Provider, ServiceRequest } from '@/shared/types'
 import {
-  coords, formatDistance, initials, prefersReducedMotion, providerGradient,
+  coords, formatDistance, initials, prefersReducedMotion,
 } from '@/features/ui/shared'
 import {
   fetchRoute, haversineMeters, pointAtFraction, remainingPoints, routeProgress, type RoadRoute,
@@ -206,7 +206,7 @@ export default function LeafletMap(props: MapProps) {
         ${(p.status === 'available' || isSel) && !isStale ? '<span class="pulse"></span>' : ''}
         ${p.status === 'busy' && heading !== undefined && !isStale
           ? `<span class="heading" style="transform:rotate(${Math.round(heading / 15) * 15}deg)"></span>` : ''}
-        <span class="face" style="background:${providerGradient(p.id)}">${esc(initials(p.name))}</span>
+        <span class="face" style="background:${ring}">${esc(initials(p.name))}</span>
         ${isStale ? `<span class="clock">${CLOCK_SVG}</span>` : ''}
       </div>`
       const icon = L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] })

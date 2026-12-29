@@ -35,6 +35,7 @@ export function ProvidersMap() {
   const stale = (p: Provider) => now - Date.parse(p.lastLocationAt) > 15_000
   const jobFor = (p: Provider) =>
     requests.data?.data.find((r) => r.status === 'accepted' && r.provider?.id === p.id)
+    ?? (p.activeRequestId ? { id: p.activeRequestId } as ServiceRequest : undefined)
   return (
     <div className="relative flex h-[calc(100dvh-var(--safe-t)-60px-var(--tabbar-h)-var(--safe-b))] flex-col overflow-hidden md:h-dvh md:gap-3 md:overflow-hidden md:p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
       <div className="fade-in relative order-1 min-h-0 flex-1 md:order-2 md:min-h-0 lg:order-1">

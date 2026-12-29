@@ -2,7 +2,7 @@ import { SERVICE_ZONES } from '@/server/store'
 import 'server-only'
 import type { Coords, Provider, ServiceRequest } from '@/shared/types'
 import { publish, publishAlert, setPublishSuppressed } from './bus'
-import { batchCompatible, etaRange, haversineKm, pendingPriority, priceRequest, proofCodeFor, rankProviders, slaRisk } from '@/shared/logic'
+import { etaRange, haversineKm, pendingPriority, priceRequest, proofCodeFor, rankProviders, slaRisk } from '@/shared/logic'
 import { logAudit, seedAt, store, worldContext, type JournalAction, type Store } from './store'
 
 /**
@@ -24,11 +24,11 @@ import { logAudit, seedAt, store, worldContext, type JournalAction, type Store }
  */
 type Sim = {
   epoch?: string; rand: number; ticks: number; timer?: ReturnType<typeof setInterval>
-  nextArrivalTick: number; pauseUntil: Map<string, number>
+  nextArrivalTick: number; arrivalSeq: number; pauseUntil: Map<string, number>
   freeSince: Map<string, number>; staleUntil: Map<string, number>; lastStaleEnd: Map<string, number>; alerted: Map<string, number>; stoppedSince: Map<string, number>
 }
 const freshSim = (): Sim => ({
-  rand: Number(process.env.SIMULATOR_SEED) || 42, ticks: 0, nextArrivalTick: 8,
+  rand: Number(process.env.SIMULATOR_SEED) || 42, ticks: 0, nextArrivalTick: 8, arrivalSeq: 0,
   pauseUntil: new Map(), freeSince: new Map(), staleUntil: new Map(), lastStaleEnd: new Map(), alerted: new Map(), stoppedSince: new Map(),
 })
 const g = globalThis as typeof globalThis & { __sim?: Sim }
@@ -40,8 +40,7 @@ function random() { // mulberry32: same seed, same sequence
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
-const STEP = 0.0012 // ~130 m per tick along the leg; client snaps to OSRM roads
-const PENDING_FLOOR = 4 // auto-dispatch only above this, queue stays visible
+const STEP = 0.0008 // ~89 m per 3s tick = SIM_SPEED_KMH; ETA derives from same speed
 const PENDING_CAP = 14 // arrivals pause above this
 
 function saveProvider(p: Provider, changes: Partial<Provider>) {
@@ -64,12 +63,14 @@ function moveToward(from: Coords, to: Coords): Coords | null {
   return { lat: from.lat + (to.lat - from.lat) * t, lng: from.lng + (to.lng - from.lng) * t }
 }
 
+let onDispatch: ((...ids: string[]) => void) | null = null
 function dispatch(provider: Provider, request: ServiceRequest, now: string) {
+  onDispatch?.(request.id)
   const scored = rankProviders([provider], request)[0]
-  // Trip batching: a second nearby pending request rides along, ordered stops.
-  const mate = [...store().requests.values()]
-    .filter((r) => r.status === 'pending' && r.id !== request.id && batchCompatible(request, r))
-    .sort((a, b) => pendingPriority(a, b, store().nowMs))[0]
+  // No auto-batching: batching hid the pending queue inside 'accepted'
+  // (busy/accepted counts diverged, stop 2 waited invisibly). Batching
+  // remains a manual Admin choice when no courier is free.
+  const mate = undefined as ServiceRequest | undefined
   const batchId = mate ? `BATCH-${request.id.slice(4)}` : null
   saveRequest(request, {
     status: 'accepted', acceptedAt: now,
@@ -95,20 +96,26 @@ function alertOnce(key: string, kind: string, text: string) {
   sim.alerted.set(key, sim.ticks); publishAlert(kind, text)
 }
 
+// Arrival identity is a pure function of its sequence index: name/coords
+// can never change across tabs, journals, cache hits or reloads, and an ID
+// is never reused for a different customer.
+const hash01 = (n: number) => { let t = (n * 2654435761) >>> 0; t ^= t >>> 15; t = Math.imul(t, 2246822519); t ^= t >>> 13; return (t >>> 0) / 4294967296 }
 function arriveNewRequest(now: string) {
-  const ids = [...store().requests.keys()].map((id) => Number(id.replace(/\D/g, '')))
-  const id = `REQ-${Math.max(...ids) + 1}`
+  const seq = sim.arrivalSeq++
+  const id = `REQ-${1037 + seq}`
+  if (store().requests.has(id)) return
   const NAMES = ['Omar', 'Mona', 'Youssef', 'Salma', 'Karim', 'Nour', 'Hana', 'Tarek', 'Laila', 'Adel']
-  const pickup = { lat: 30.008 + random() * 0.1, lng: 31.202 + random() * 0.11 }
-  const angle = random() * Math.PI * 2
-  const d = 0.026 + random() * 0.021
+  const h = (k: number) => hash01(1000 + seq * 17 + k)
+  const pickup = { lat: 30.008 + h(1) * 0.1, lng: 31.202 + h(2) * 0.11 }
+  const angle = h(3) * Math.PI * 2
+  const d = 0.026 + h(4) * 0.021
   const destination = {
     lat: clamp(pickup.lat + Math.cos(angle) * d, 29.985, 30.125),
     lng: clamp(pickup.lng + (Math.sin(angle) * d) / 0.866, 31.185, 31.33),
   }
   const request: ServiceRequest = {
     id,
-    customerName: `${NAMES[Math.floor(random() * 10)]} ${NAMES[Math.floor(random() * 10)]}`,
+    customerName: `${NAMES[Math.floor(h(5) * 10)]} ${NAMES[Math.floor(h(6) * 10)]}`,
     provider: null, status: 'pending', pickup, destination,
     createdAt: now, updatedAt: now,
     acceptedAt: null, pickedUpAt: null, completedAt: null, cancelledAt: null,
@@ -120,21 +127,64 @@ function arriveNewRequest(now: string) {
 
 function tickInner() {
   if (sim.epoch !== store().epoch) { // fresh store (tests/restart): reset counters
-    sim.epoch = store().epoch; sim.ticks = 0; sim.nextArrivalTick = 8
+    sim.epoch = store().epoch; sim.ticks = 0; sim.nextArrivalTick = 8; sim.arrivalSeq = 0
     sim.pauseUntil.clear(); sim.freeSince.clear(); sim.staleUntil.clear(); sim.lastStaleEnd.clear(); sim.alerted.clear(); sim.stoppedSince.clear()
   }
   sim.ticks++
   store().nowMs += TICK_MS
   const now = new Date(store().nowMs).toISOString()
   const requests = () => [...store().requests.values()]
-  const pending = () => requests().filter((r) => r.status === 'pending')
+  // One pass per tick (world grows all day; per-provider full scans made
+  // cold replay at 28k ticks time out).
+  let pendingCache: ServiceRequest[] | null = null
+  const pending = () => (pendingCache ??= requests().filter((r) => r.status === 'pending'))
+  const dropPending = (...ids: string[]) => { if (pendingCache) pendingCache = pendingCache.filter((r) => !ids.includes(r.id)) }
+  onDispatch = dropPending
+  // Invariant repair, derived from one snapshot: busy <=> owns an accepted
+  // shipment (active or batch stop); available <=> owns none. A provider
+  // can never read Available/No shipment while delivering.
+  const ownedBy = new Map<string, ServiceRequest[]>()
+  for (const r of store().requests.values())
+    if (r.status === 'accepted' && r.provider) ownedBy.set(r.provider.id, [...(ownedBy.get(r.provider.id) ?? []), r])
+  for (const p of [...store().providers.values()]) {
+    const owned = ownedBy.get(p.id) ?? []
+    if (owned.length && p.status !== 'busy') {
+      const active = owned.find((r) => r.id === p.activeRequestId) ?? owned[0]
+      saveProvider(p, { status: 'busy', phase: active.pickedUpAt ? 'delivering' : 'to-pickup',
+        activeRequestId: active.id, batchRequestIds: owned.filter((r) => r.id !== active.id).map((r) => r.id) })
+    } else if (!owned.length && p.status === 'busy') {
+      saveProvider(p, { status: 'available', phase: 'available', activeRequestId: null, batchRequestIds: [], lastLocationAt: now })
+      sim.freeSince.set(p.id, sim.ticks)
+    }
+  }
 
   // --- arrivals: replenish the queue at a realistic rate ---
   if (sim.ticks >= sim.nextArrivalTick) {
-    if (pending().length < PENDING_CAP) arriveNewRequest(now)
-    sim.nextArrivalTick = sim.ticks + 7 + Math.floor(random() * 7) // 21–39s
+    if (pending().length < PENDING_CAP) { arriveNewRequest(now); pendingCache = null }
+    sim.nextArrivalTick = sim.ticks + 4 + Math.floor(random() * 5) // 12–24s: demand slightly above fleet capacity, queue believable
   }
 
+  // Stale assigned courier (>45s silent with a shipment): auto-transfer to
+  // a fresh available courier; old courier rests offline. Never leave a
+  // shipment assigned to a stale courier while a replacement is free.
+  for (const p of [...store().providers.values()]) {
+    if (p.status !== 'busy' || !p.activeRequestId) continue
+    if (store().nowMs - Date.parse(p.lastLocationAt) <= 45_000) continue
+    const job = store().requests.get(p.activeRequestId)
+    const replacement = [...store().providers.values()]
+      .filter((x) => x.status === 'available' && store().nowMs - Date.parse(x.lastLocationAt) <= 20_000)
+      .sort((a, b) => dist(a.location, job?.pickup ?? p.location) - dist(b.location, job?.pickup ?? p.location))[0]
+    if (!job || !replacement) continue
+    const group = requests().filter((r) => r.status === 'accepted' && r.provider?.id === p.id)
+    for (const item of group) saveRequest(item, { provider: { id: replacement.id, name: replacement.name },
+      dispatchReason: `Auto-reassigned from stale courier ${p.name} to ${replacement.name}` })
+    saveProvider(replacement, { status: 'busy', phase: job.pickedUpAt ? 'delivering' : 'to-pickup',
+      activeRequestId: job.id, batchRequestIds: group.filter((r) => r.id !== job.id).map((r) => r.id),
+      location: job.pickedUpAt ? { ...p.location } : replacement.location, lastLocationAt: now })
+    saveProvider(p, { status: 'offline', phase: 'offline', activeRequestId: null, batchRequestIds: [] })
+    logAudit('system', 'reassign', job.id, `Auto-reassigned ${job.id} from stale ${p.name} to ${replacement.name}`)
+    alertOnce(`stale-reassign-${job.id}`, 'anomaly', `${job.id} auto-reassigned from stale ${p.name} to ${replacement.name}`)
+  }
   for (const p of [...store().providers.values()]) {
     // --- stale/offline cycle: silent for a while, then recovers ---
     // Covers the periodic stale provider and a courier freed by an Admin
@@ -218,14 +268,14 @@ function tickInner() {
     const queue = pending()
     const idleTicks = sim.ticks - (sim.freeSince.get(p.id) ?? sim.ticks)
     const urgent = queue.filter((r) => slaRisk(r, store().nowMs))
-    if (idleTicks >= 2 && (queue.length > PENDING_FLOOR || urgent.length > 0)) {
+    if (idleTicks >= 1 && queue.length > 0) { // idle courier + pending work: dispatch now, never wait beside a queue
       const pool = urgent.length ? urgent : queue
       const choice = pool.slice().sort((a, b) => pendingPriority(a, b, store().nowMs) || dist(p.location, a.pickup) - dist(p.location, b.pickup))[0]
       dispatch(p, choice, now)
     } else {
       saveProvider(p, { lastLocationAt: now, location: {
-        lat: clamp(p.location.lat + (random() - 0.5) * 0.0006, 29.985, 30.125),
-        lng: clamp(p.location.lng + (random() - 0.5) * 0.0006, 31.185, 31.33),
+        lat: clamp(p.location.lat + (hash01(sim.ticks * 31 + p.id.charCodeAt(4)) - 0.5) * 0.0006, 29.985, 30.125),
+        lng: clamp(p.location.lng + (hash01(sim.ticks * 37 + p.id.charCodeAt(4)) - 0.5) * 0.0006, 31.185, 31.33),
       } })
     }
   }
@@ -251,19 +301,17 @@ export function startSimulator() {}
 /** Anchor = UTC midnight; tick = elapsed 3s steps. Same (anchor, tick,
  * journal) => byte-identical world on any instance, so providers never
  * jump and accepted never flips back to pending across instances. */
+export const WORLD_WINDOW_MS = 6 * 60 * 60_000
 export function worldClock(nowMs = Date.now()) {
-  const anchorMs = Math.floor(nowMs / 86_400_000) * 86_400_000
+  // 6-hour deterministic window: bounds cold replay and world size without
+  // pruning history mid-window (pruning flipped totals/identities).
+  const anchorMs = Math.floor(nowMs / WORLD_WINDOW_MS) * WORLD_WINDOW_MS
   return { anchorMs, tick: Math.floor((nowMs - anchorMs) / TICK_MS) }
 }
 
-function pruneTerminal() {
-  // Bound replay cost: drop long-finished arrivals (seed history stays).
-  const cutoff = store().nowMs - 45 * 60_000
-  for (const r of store().requests.values())
-    if (Number(r.id.slice(4)) > 1036 && (r.status === 'completed' || r.status === 'cancelled') &&
-      Date.parse(r.completedAt ?? r.cancelledAt ?? r.updatedAt) < cutoff)
-      store().requests.delete(r.id)
-}
+// Terminal requests are NEVER pruned: deleting history made totals and
+// completed counts decrease between pages and let IDs be reused with a
+// different customer. Checkpoint caching bounds replay cost instead.
 
 type Checkpoint = { anchorMs: number; tick: number; world: Store; sim: Sim }
 const cache = new Map<string, Checkpoint>()
@@ -273,7 +321,7 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
   applyAction: (a: JournalAction) => void): Store {
   const frozen = process.env.SIMULATOR_AUTOSTART === 'false'
   const ticks = frozen ? 0 : targetTick
-  const cacheKey = JSON.stringify(journal)
+  const cacheKey = `${anchorMs}:${JSON.stringify(journal)}`
   const hit = cache.get(cacheKey)
   const resume = hit && hit.anchorMs === anchorMs && hit.tick <= ticks ? hit : undefined
   if (resume && resume.tick === ticks) return structuredClone(resume.world)
@@ -283,22 +331,27 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
   for (const a of journal) byTick.set(a.tick, [...(byTick.get(a.tick) ?? []), a])
   const prevSim = sim
   sim = resume ? structuredClone(resume.sim) : freshSim()
+  let replaySim: Sim | undefined
   setPublishSuppressed(true)
   try {
     worldContext.run({ store: world, journal, dirty: false, replaying: true, tick: 0, anchorMs }, () => {
       if (!resume) for (const a of byTick.get(0) ?? []) applyAction(a)
       for (let t = startTick + 1; t <= ticks; t++) {
-        // Manual actions land before that tick's simulation, so an
-        // operator's cancel/assign cannot be pre-empted by auto-dispatch.
-        for (const a of byTick.get(t) ?? []) applyAction(a)
         tickInner()
-        if (t % 100 === 0) pruneTerminal()
+        // Manual actions were recorded against the world AFTER tick t had
+        // simulated (that is the world the operator saw and acted on), so
+        // replay applies them after tick t too. Applying before tick t
+        // made visible requests 'not found' and silently dropped assigns.
+        for (const a of byTick.get(t) ?? []) applyAction(a)
       }
-      // Actions recorded after the last completed tick (same 3s window).
       for (const [t, actions] of byTick) if (t > ticks) for (const a of actions) applyAction(a)
     })
+    replaySim = structuredClone(sim)
   } finally { setPublishSuppressed(false); sim = prevSim }
   if (cache.size > 8) cache.clear()
-  cache.set(cacheKey, { anchorMs, tick: ticks, world: structuredClone(world), sim: structuredClone(sim) })
+  // Cache the REPLAY sim (ticks/rand/stale state), not prevSim: caching the
+  // wrong sim reset arrivals/stale cycles on every cache resume and forked
+  // worlds between instances depending on cache hit/miss.
+  cache.set(cacheKey, { anchorMs, tick: ticks, world: structuredClone(world), sim: replaySim ?? freshSim() })
   return world
 }

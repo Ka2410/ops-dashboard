@@ -125,6 +125,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       void client.resetQueries({ queryKey: ['requests'] })
       void client.resetQueries({ queryKey: ['providers'] })
     }
+    const journalChanged = () => { connect(); void resync(['requests']); void resync(['providers'])
+      void client.invalidateQueries({ queryKey: ['audit'] }); void client.invalidateQueries({ queryKey: ['track'] }) }
+    let bc: BroadcastChannel | undefined
+    try { bc = new BroadcastChannel('ops-journal'); bc.onmessage = journalChanged } catch {}
+    addEventListener('ops-journal-changed', journalChanged)
     addEventListener('ops-epoch-mismatch', epochMismatch)
     addEventListener('offline', offline)
     addEventListener('online', connect)
@@ -134,6 +139,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       stopped = true
       close()
       clearTimeout(throttle)
+      bc?.close(); removeEventListener('ops-journal-changed', journalChanged)
       removeEventListener('ops-epoch-mismatch', epochMismatch)
       removeEventListener('offline', offline)
       removeEventListener('online', connect)
@@ -141,6 +147,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     }
   }, [client, push])
 
+  useEffect(() => {
+    const onManual = (e: Event) => push('assigned', String((e as CustomEvent<string>).detail))
+    addEventListener('ops-manual-action', onManual)
+    return () => removeEventListener('ops-manual-action', onManual)
+  }, [push])
   useEffect(() => {
     const t = setInterval(() => {
       const providers = client.getQueryData<{ data: Provider[] }>(['providers'])?.data ?? []

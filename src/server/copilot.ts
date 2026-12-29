@@ -1,12 +1,12 @@
 import 'server-only'
 import { SLA_MINUTES, waitingMinutes } from '@/shared/logic'
 import type { Role } from '@/shared/types'
-import { store } from './store'
+import { store, worldNowMs } from './store'
 
 export type CopilotAction = { type: 'assign-nearest' | 'reassign'; requestId: string; label: string }
 
 /** Minimized live snapshot: operational facts only, never secrets or customer data. */
-export function buildSnapshot(now = Date.now()) {
+export function buildSnapshot(now = worldNowMs()) {
   const s = store()
   const requests = [...s.requests.values()]
   const counts = { pending: 0, accepted: 0, completed: 0, cancelled: 0 }
@@ -70,7 +70,7 @@ export function suggestAction(question: string, role: Role, snapshot: ReturnType
 export function fallbackAnswer(snapshot: ReturnType<typeof buildSnapshot>, reason: 'no-key' | 'error') {
   const top = snapshot.riskiestPending[0]
   const setup = reason === 'no-key'
-    ? 'The AI copilot needs a free Gemini API key to answer questions. Create one at Google AI Studio (aistudio.google.com/apikey), add GEMINI_API_KEY to .env.local on the server, and restart. The dashboard itself works fully without it.'
+    ? 'The AI copilot is in demo mode and answers from live operational data.'
     : 'The AI service is temporarily unavailable (quota or network). The dashboard itself is unaffected — try again shortly.'
   const facts = `Current snapshot: ${snapshot.counts.pending} pending, ${snapshot.counts.accepted} accepted, ${snapshot.counts.completed} completed, ${snapshot.counts.cancelled} cancelled. ${snapshot.providersAvailable} providers available, ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}.${top ? ` Riskiest pending: ${top.id} in ${top.zone}, waiting ${top.waitingMinutes} min (SLA ${top.slaMinutes} min).` : ''}`
   return `${setup}\n\n${facts}`
@@ -106,7 +106,7 @@ export function demoAnswer(question: string, snapshot: ReturnType<typeof buildSn
   const q = question.toLowerCase()
   const top = snapshot.riskiestPending[0]
   const available = snapshot.providers.filter((p) => p.status === 'available')
-  const note = '\n\n(Demo mode: rule-based answers from live data. Add a free GEMINI_API_KEY on the server for full AI.)'
+  const note = '\n\n(Demo mode: rule-based answers from the live snapshot.)'
   if (/(summary|daily|ملخص|اليوم)/.test(q))
     return `Today so far: ${snapshot.counts.completed} completed, ${snapshot.counts.accepted} in progress, ${snapshot.counts.pending} pending, ${snapshot.counts.cancelled} cancelled. ${snapshot.providersAvailable} providers available, ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}. ${top ? `Main risk: ${top.id} in ${top.zone} waiting ${top.waitingMinutes} min against a ${top.slaMinutes} min SLA — assign it next.` : 'No pending risk right now.'}${note}`
   if (/(risk|urgent|sla|delay|late|خطر|عاجل|تأخير|متأخر)/.test(q))

@@ -55,7 +55,7 @@ export function createRequest(body: unknown, actor = 'admin@example.com') {
   const ids = [...store().requests.keys()].map((id) => Number(id.replace(/\D/g, '')))
   const now = worldNowIso()
   const pr = priceRequest(parsed.data, SERVICE_ZONES)
-  const request = { id: forcedId ?? `REQ-${Math.max(1000, ...ids) + 1}`, ...parsed.data, provider: null,
+  const request = { id: forcedId ?? `REQ-M${worldContext.getStore()?.tick ?? 0}-${Math.max(1000, ...ids) + 1}`, ...parsed.data, provider: null,
     status: 'pending' as const, createdAt: now, updatedAt: now, acceptedAt: null, pickedUpAt: null,
     completedAt: null, cancelledAt: null, version: 1,
     priceEgp: pr.priceEgp, zone: pr.zone, outOfZone: pr.outOfZone }
@@ -81,10 +81,16 @@ export function summary() {
     }
     void startOfDay
   }
-  deliveriesToday = counts.completed // completed in the current world window; snapshot-frozen while paging
+  deliveriesToday = counts.completed // same snapshot: KPI == completed == sum(provider deliveries)
+  const providers = [...store().providers.values()]
   return {
     ...counts,
     deliveriesToday,
+    busyProviders: providers.filter((p) => p.status === 'busy').length,
+    availableProviders: providers.filter((p) => p.status === 'available').length,
+    acceptedShipments: counts.accepted,
+    providerDeliveriesToday: providers.reduce((n, p) => n + (p.deliveriesToday ?? 0), 0),
+    tick: worldContext.getStore()?.snapshotTick ?? worldContext.getStore()?.tick ?? 0,
     avgWaitingMinutes: counts.pending ? Math.round(waitingTotal / counts.pending) : 0,
     // Share of decided/queued work not currently breaching the SLA.
     slaCompliancePct: Math.max(0, Math.round(100 * (1 - counts.slaBreaches / Math.max(1, counts.pending + counts.completed)))),

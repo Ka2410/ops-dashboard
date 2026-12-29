@@ -1,7 +1,7 @@
 import 'server-only'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AuditEntry, Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
-import { DEFAULT_ZONES, priceRequest } from '@/shared/logic'
+import { DEFAULT_ZONES, etaRange, haversineKm, priceRequest } from '@/shared/logic'
 
 export type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider>; audit: AuditEntry[]; auditSeq: number; nowMs: number }
 /** Fixed company identity + service zones (code defaults). */
@@ -49,12 +49,12 @@ export function seedAt(anchorMs: number): Store {
     id: `PRV-${i + 1}`,
     name: `${name} Transport`,
     // 8 busy (one accepted job each), 2 available; PRV-10 goes stale (simulator skips it)
-    status: i < 8 ? 'busy' : 'available',
-    phase: i < 4 ? 'to-pickup' as const : i < 8 ? 'delivering' as const : 'available' as const,
+    status: i < 8 ? 'busy' : i === 9 ? 'offline' : 'available',
+    phase: i < 4 ? 'to-pickup' as const : i < 8 ? 'delivering' as const : i === 9 ? 'offline' as const : 'available' as const,
     activeRequestId: null,
     location: scatter(i + 3),
     lastLocationAt: iso(0),
-    version: 1, deliveriesToday: (i * 2) % 5, rating: 4.5 + (i % 5) / 10, batchRequestIds: [],
+    version: 1, deliveriesToday: 0, rating: 4.5 + (i % 5) / 10, batchRequestIds: [],
   }))
 
   // Created times by status, so the seed is operationally believable:
@@ -135,12 +135,18 @@ export function seedAt(anchorMs: number): Store {
       }
     }
   }
-  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + (Number(r.id.slice(4)) * 7919) % 9000) }
+  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone
+    if (r.status==='completed') { r.proofCode = String(1000 + (Number(r.id.slice(4)) * 7919) % 9000)
+      const owner = providers.find((x) => x.id === r.provider?.id); if (owner) owner.deliveriesToday = (owner.deliveriesToday ?? 0) + 1 }
+    if (r.status==='accepted' && r.provider) { const owner = providers.find((x) => x.id === r.provider!.id)!
+      const remaining = owner.phase === 'delivering' ? haversineKm(owner.location, r.destination)
+        : haversineKm(owner.location, r.pickup) + haversineKm(r.pickup, r.destination)
+      Object.assign(r, etaRange(remaining)); r.dispatchReason = 'Seeded in-flight shipment (best dispatch score)' } }
   providers[8].location = scatter(41)
   providers[9].location = scatter(47)
 
   return {
-    epoch: `world-${new Date(anchorMs).toISOString().slice(0, 10)}`,
+    epoch: `world-${new Date(anchorMs).toISOString().slice(0, 13)}`,
     auditSeq: 0, nowMs: anchorMs,
     requests: new Map(requests.map((r) => [r.id, r])),
     providers: new Map(providers.map((p) => [p.id, p])),
@@ -169,11 +175,9 @@ export function logAudit(actor: string, action: string, entityId: string, detail
   const s = store()
   s.audit.unshift({ id: `audit-${++s.auditSeq}`, at: worldNowIso(), actor, action, entityId, detail })
   if (s.audit.length > 240) s.audit.length = 200
-  // Manual audit entries (login, copilot, logout) join the journal so they
-  // survive across instances; simulator entries regenerate deterministically.
-  const ctx = worldContext.getStore()
-  if (ctx && !ctx.replaying && (action === 'login' || action === 'logout' || action.startsWith('copilot.'))) {
-    ctx.journal.push({ tick: ctx.tick, type: 'audit', actor, audit: { action, entityId, detail } })
-    ctx.journal = ctx.journal.slice(-24); ctx.dirty = true
-  }
+  // Only manual operations (cancel/assign/reassign/create) enter the
+  // journal, via record() in requests.ts, and their audit entries
+  // regenerate on replay. Login/logout/copilot audits must NOT enter it:
+  // they differ per tab, evict real manual actions from the capped
+  // journal, and fork tabs into different worlds.
 }

@@ -17,7 +17,7 @@ it('multi-instance determinism: same anchor+tick+journal, identical world', () =
   const a = buildWorld(anchor, 4000, [], applyJournalAction)
   const b = buildWorld(anchor, 4000, [], applyJournalAction)
   expect(snapshot(a)).toBe(snapshot(b))
-  expect(a.epoch).toBe('world-2026-12-29')
+  expect(a.epoch).toBe('world-2026-12-29T00')
   // No accepted -> pending flip and no provider teleport between ticks:
   const c = buildWorld(anchor, 4001, [], applyJournalAction)
   for (const r of a.requests.values()) {
@@ -42,10 +42,10 @@ it('journal actions replay identically on any instance', () => {
   expect(a.requests.get(pending.id)?.status).toBe('cancelled')
 })
 
-it('worldClock anchors to UTC midnight with 3s ticks', () => {
+it('worldClock anchors to a 6h window with 3s ticks', () => {
   const { anchorMs, tick } = worldClock(Date.UTC(2026, 11, 29, 12, 0, 9))
-  expect(anchorMs).toBe(Date.UTC(2026, 11, 29))
-  expect(tick).toBe(14403)
+  expect(anchorMs).toBe(Date.UTC(2026, 11, 29, 12))
+  expect(tick).toBe(3)
 })
 
 it('route progress follows geometry, not the straight line', () => {
@@ -59,10 +59,10 @@ it('route progress follows geometry, not the straight line', () => {
   expect(routeProgress(points, points[2])).toBe(1)
 })
 
-it('mergeList never lets an older version overwrite a newer one', () => {
+it('mergeList treats REST snapshot as authoritative across journal lineages', () => {
   const current = [{ id: 'REQ-1', version: 5, status: 'accepted' }]
   const incoming = [{ id: 'REQ-1', version: 2, status: 'pending' }]
-  expect(mergeList(current, incoming)[0].status).toBe('accepted')
+  expect(mergeList(current, incoming)[0].status).toBe('pending') // lower version, newer world: never freeze stale identity
 })
 
 it('snapshot pagination is stable: no repeated rows, same total', async () => {
@@ -81,4 +81,47 @@ it('snapshot pagination is stable: no repeated rows, same total', async () => {
   expect(new Set(ids).size).toBe(ids.length)
   expect(p2.meta.total).toBe(p1.meta.total)
   expect(p3.meta.totalPages).toBe(p1.meta.totalPages)
+})
+
+it('v23: incremental cache resume equals cold build; identity and totals never flip', () => {
+  const anchor = Date.UTC(2026, 11, 29)
+  buildWorld(anchor, 1000, [], applyJournalAction)
+  const resumed = buildWorld(anchor, 1400, [], applyJournalAction)
+  const cold = buildWorld(anchor, 1400, [{ tick: 1, type: 'audit', actor: 'x', audit: { action: 'login', entityId: 'x', detail: 'y' } }], applyJournalAction)
+  // Same requests/providers regardless of cache path (audit journal differs only)
+  expect(JSON.stringify([...resumed.requests.values()])).toBe(JSON.stringify([...cold.requests.values()]))
+  expect(JSON.stringify([...resumed.providers.values()])).toBe(JSON.stringify([...cold.providers.values()]))
+  const later = buildWorld(anchor, 1800, [], applyJournalAction)
+  for (const r of resumed.requests.values()) {
+    const next = later.requests.get(r.id)!
+    expect(next.customerName).toBe(r.customerName)
+    expect(next.pickup).toEqual(r.pickup)
+    if (r.status === 'completed') expect(next.status).toBe('completed')
+  }
+  expect(later.requests.size).toBeGreaterThanOrEqual(resumed.requests.size)
+  const completed = (w: typeof later) => [...w.requests.values()].filter((r) => r.status === 'completed').length
+  expect(completed(later)).toBeGreaterThanOrEqual(completed(resumed))
+  // Provider deliveries sum == completed count, busy <=> owns accepted
+  expect([...later.providers.values()].reduce((n, p) => n + (p.deliveriesToday ?? 0), 0)).toBe(completed(later))
+  for (const p of later.providers.values()) {
+    const owned = [...later.requests.values()].filter((r) => r.status === 'accepted' && r.provider?.id === p.id)
+    expect(p.status === 'busy').toBe(owned.length > 0)
+    if (p.phase === 'delivering') expect(later.requests.get(p.activeRequestId!)?.pickedUpAt).not.toBeNull()
+  }
+  // No pending beside a fresh available courier at tick end
+  const anyAvailable = [...later.providers.values()].some((p) => p.status === 'available')
+  if (anyAvailable) expect([...later.requests.values()].filter((r) => r.status === 'pending').length).toBe(0)
+})
+
+it('v23: manual assign journal replays after its tick and reaches audit', () => {
+  const anchor = Date.UTC(2026, 11, 29)
+  const base = buildWorld(anchor, 60, [], applyJournalAction)
+  const pending = [...base.requests.values()].find((r) => r.status === 'pending')!
+  const journal: JournalAction[] = [{ tick: 60, type: 'assign', id: pending.id, actor: 'admin@example.com' }]
+  const w = buildWorld(anchor, 120, journal, applyJournalAction)
+  const r = w.requests.get(pending.id)!
+  expect(['accepted', 'completed']).toContain(r.status)
+  expect(r.provider).not.toBeNull()
+  expect(w.audit.some((a) => a.action === 'assign' && a.entityId === pending.id)).toBe(true)
+  expect(r.etaLow).not.toBeNull()
 })

@@ -30,9 +30,13 @@ export function pendingPriority(a: ServiceRequest, b: ServiceRequest, now = Date
   return ra - rb || Date.parse(a.createdAt) - Date.parse(b.createdAt)
 }
 export type Scored = { provider: Provider; score: number; distanceKm: number; etaMinutes: number; reason: string }
+/** Accelerated demo simulation speed. Movement, dispatch ETA and lifecycle
+ * timing all derive from this one constant so an ETA can never promise
+ * 30 min for a trip the simulator completes in 3. */
+export const SIM_SPEED_KMH = 110
 export function scoreProvider(p: Provider, r: ServiceRequest): Scored {
   const distanceKm = haversineKm(p.location, r.pickup)
-  const etaMinutes = Math.max(2, Math.round(distanceKm * 1.3 / 28 * 60)) // ~28 km/h city speed
+  const etaMinutes = Math.max(1, Math.round(distanceKm / SIM_SPEED_KMH * 60))
   const load = p.activeRequestId ? 1 : 0
   // Lower is better: distance, ETA to pickup, and current load only.
   // Deliveries-today is a report/scorecard stat, never a scoring input.
@@ -44,8 +48,8 @@ export function rankProviders(providers: Provider[], r: ServiceRequest) {
   return providers.map((p) => scoreProvider(p, r)).sort((a, b) => a.score - b.score)
 }
 /** ETA with confidence range from remaining road distance + observed speed. */
-export function etaRange(remainingKm: number, speedKmh = 28) {
-  const mid = Math.max(1, Math.round(remainingKm * 1.3 / Math.max(10, speedKmh) * 60))
+export function etaRange(remainingKm: number, speedKmh = SIM_SPEED_KMH) {
+  const mid = Math.max(1, Math.round(remainingKm / Math.max(10, speedKmh) * 60))
   return { etaMinutes: mid, etaLow: Math.max(1, Math.round(mid * 0.8)), etaHigh: Math.round(mid * 1.35) + 1 }
 }
 export const batchCompatible = (a: ServiceRequest, b: ServiceRequest) =>

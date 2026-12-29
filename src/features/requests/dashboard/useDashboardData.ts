@@ -52,7 +52,12 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
   const list = useQuery({
     queryKey: ['requests', 'list', frozenParams.toString()],
     queryFn: () => api<List>(`/api/requests?${frozenParams}`),
-    placeholderData: keepPreviousData,
+    // Keep previous rows only for same-page refreshes; flashing page 1
+    // rows on page 2 reads as duplicated/wrong data.
+    placeholderData: (prev, prevQuery) => {
+      const prevKey = String(prevQuery?.queryKey?.[2] ?? '')
+      return new URLSearchParams(prevKey).get('page') === String(page) ? prev : undefined
+    },
     structuralSharing: shareList,
     enabled: view === 'table',
   })
@@ -106,23 +111,23 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
 
   const cancel = useMutation({
     mutationFn: (id: string) => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
-    onSuccess: (_d, id) => pushToast(`${id} cancelled`),
+    onSuccess: (_d, id) => { pushToast(`${id} cancelled`); dispatchEvent(new CustomEvent('ops-manual-action', { detail: `${id} cancelled` })) },
     onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }); dialog.current?.close() },
   })
 
   const assign = useMutation({
     mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/assign-nearest`, { method: 'POST' }),
-    onSuccess: (res) => pushToast(`${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`),
+    onSuccess: (res) => { const t = `${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
     onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }) },
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },
   })
 
   const reassign = useMutation({
     mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/reassign`, { method: 'POST' }),
-    onSuccess: (res) => pushToast(`${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`),
+    onSuccess: (res) => { const t = `${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
     onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }) },
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },
   })
 
   const exportCsv = async () => {

@@ -1,6 +1,6 @@
 'use client'
 import { useQuery } from '@tanstack/react-query'
-import { use } from 'react'
+import { use, useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Package } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
@@ -12,6 +12,12 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params)
   const q = useQuery({ queryKey: ['track', id], queryFn: () => api<{ data: Track }>(`/api/track/${id}`),
     refetchInterval: (query) => ['completed', 'cancelled'].includes(query.state.data?.data.status ?? '') ? false : 5000 })
+  useEffect(() => { let bc: BroadcastChannel | undefined
+    try { bc = new BroadcastChannel('ops-journal'); bc.onmessage = () => void q.refetch() } catch {}
+    const on = () => void q.refetch(); addEventListener('ops-journal-changed', on)
+    return () => { bc?.close(); removeEventListener('ops-journal-changed', on) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const d = q.data?.data
   return (
     <main className="warm-panel flex min-h-dvh items-start justify-center px-4 sm:items-center" style={{paddingTop:'calc(var(--safe-t) + 20px)',paddingBottom:'calc(var(--safe-b) + 20px)'}}>

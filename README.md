@@ -433,13 +433,16 @@ summary on the Providers page.
 
 Stated plainly, as the brief asks:
 
-- State is a deterministic function of (UTC-midnight anchor, 3s tick,
+- State is a deterministic function of (6-hour window anchor, 3s tick,
   signed manual-action journal cookie): every serverless instance computes
-  the identical world, so providers never jump and accepted never flips
-  back to pending across instances. Tradeoffs: the world reseeds at UTC
-  midnight, manual actions are per-browser (last 24, replayed at their
-  original ticks) rather than shared between users, and the first request
-  on a cold instance replays the day (~1s late in the day, cached after).
+  the identical world, so identities/totals never flip and accepted never
+  flips back to pending across instances, pages or tabs. History is never
+  pruned inside a window; the world reseeds at each 6-hour boundary
+  (02:00/08:00/14:00/20:00 Cairo). Manual actions are per-browser (last
+  24, replayed after their original tick) and propagate to board,
+  providers, tracking, audit and notifications in the same browser
+  including other tabs; a different browser/device has its own journal
+  and will not see them — the honest limit of a database-free demo.
   Production would use a database.
 - Map tiles and OSRM routing need internet; offline there is a curved
   route fallback and distances are approximate.

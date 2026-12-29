@@ -23,8 +23,8 @@ export function Overlays({ paletteOpen, setPaletteOpen, paletteQ, setPaletteQ, p
   return (<>
     {paletteOpen && (() => {
       const q = paletteQ.toLowerCase()
-      const reqs = boardRows.filter(r=>!q||`${r.id} ${r.customerName} ${r.status}`.toLowerCase().includes(q)).slice(0,6)
-      const provs = (providers.data?.data??[]).filter(p=>!q||`${p.id} ${p.name} ${p.status} ${p.phase}`.toLowerCase().includes(q)).slice(0,4)
+      const reqs = boardRows.filter(r=>!q||`${r.id} ${r.customerName} ${r.status} ${r.provider?.name ?? ''}`.toLowerCase().includes(q)).slice(0,6)
+      const provs = (providers.data?.data??[]).filter(p=>!q||`${p.id} ${p.name} ${p.status} ${p.phase} ${p.activeRequestId ?? ''} ${(p.batchRequestIds ?? []).join(' ')}`.toLowerCase().includes(q)).slice(0,6)
       const items = [...reqs.map(r=>({kind:'request' as const, id:r.id, title:`${r.id} · ${r.customerName}`, sub:r.status, run:()=>pickRequest(r)})),
                      ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>pickProvider(p)}))]
       return (
