@@ -26,3 +26,16 @@ test('viewer is read-only and cannot cancel or assign', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Cancel Request' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Assign Nearest Provider' })).toHaveCount(0)
 })
+
+test('request list error state recovers via Retry', async ({ page }) => {
+  let fail = true
+  await page.route('**/api/requests?*', async (route) => {
+    if (fail) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' })
+    return route.continue()
+  })
+  await login(page, 'admin@example.com', 'Admin123!')
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load data' }).first()).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Retry' }).first().click()
+  await expect(page.getByRole('button', { name: 'View Details' }).first()).toBeVisible()
+})
