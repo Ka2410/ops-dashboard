@@ -38,7 +38,7 @@ export function listRequests(params: URLSearchParams) {
       : a[sort].localeCompare(b[sort]) * (order === 'asc' ? 1 : -1) || a.id.localeCompare(b.id))
   return {
     data: rows.slice((page - 1) * pageSize, page * pageSize),
-    meta: { page, pageSize, total: rows.length, totalPages: Math.max(1, Math.ceil(rows.length / pageSize)) },
+    meta: { page, pageSize, total: rows.length, totalPages: Math.max(1, Math.ceil(rows.length / pageSize)), snapshotTick: worldContext.getStore()?.snapshotTick ?? worldContext.getStore()?.tick ?? 0 },
   }
 }
 
@@ -79,8 +79,9 @@ export function summary() {
       waitingTotal += (now - Date.parse(r.createdAt)) / 60_000
       if (Date.parse(r.createdAt) < cutoff) counts.slaBreaches++
     }
-    if (r.status === 'completed' && r.completedAt && Date.parse(r.completedAt) >= startOfDay.getTime()) deliveriesToday++
+    void startOfDay
   }
+  deliveriesToday = [...store().providers.values()].reduce((n, p) => n + (p.deliveriesToday ?? 0), 0)
   return {
     ...counts,
     deliveriesToday,

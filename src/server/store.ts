@@ -157,7 +157,7 @@ export type JournalAction = {
   id?: string; actor: string; body?: unknown
   audit?: { action: string; entityId: string; detail: string }
 }
-export type WorldContext = { store: Store; journal: JournalAction[]; dirty: boolean; replaying: boolean; tick: number; anchorMs: number }
+export type WorldContext = { store: Store; journal: JournalAction[]; dirty: boolean; replaying: boolean; tick: number; anchorMs: number; snapshotTick?: number }
 export const worldContext = new AsyncLocalStorage<WorldContext>()
 export const store = () => worldContext.getStore()?.store ?? (g.__store ??= seedAt(Date.now()))
 export const resetStore = () => { g.__store = seedAt(Date.now()) }

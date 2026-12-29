@@ -1,6 +1,6 @@
 'use client'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, type RefObject } from 'react'
+import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { mergeList } from '@/features/live/merge'
 import { api } from '@/lib/api'
 import { type Provider, type RequestStatus, type Role, type ServiceRequest } from '@/shared/types'
@@ -14,12 +14,25 @@ type Args = {
   dialog: RefObject<HTMLDialogElement | null>; selectedProvider: Provider | null
 }
 
+function shareList(old: unknown, next: unknown) {
+  const o = old as List | undefined, n = next as List
+  const data = mergeList(o?.data, n.data)
+  if (o && o.meta.total === n.meta.total && o.meta.totalPages === n.meta.totalPages &&
+    o.data.length === data.length && o.data.every((r, i) => r === data[i])) return o
+  return { ...n, data }
+}
+
 export function useDashboardData({ view, page, query, statusFilter, sorting, listParams, selectedId, setSelectedId, pushToast, dialog, selectedProvider }: Args) {
   const client = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
+  const [snapshotTick, setSnapshotTick] = useState<number | null>(null)
+  const snapshotKey = `${query}|${statusFilter}|${sorting.map((x) => x.id + x.desc).join(',')}|${view}`
+  const [pinnedKey, setPinnedKey] = useState(snapshotKey)
+  if (pinnedKey !== snapshotKey) { setPinnedKey(snapshotKey); setSnapshotTick(null) }
   const counts = useQuery({
-    queryKey: ['requests', 'summary'],
-    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number; deliveriesToday: number; avgWaitingMinutes: number; slaCompliancePct: number } }>('/api/requests/summary'),
+    queryKey: ['requests', 'summary', view === 'table' ? snapshotTick : null],
+    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number; deliveriesToday: number; avgWaitingMinutes: number; slaCompliancePct: number } }>(
+      `/api/requests/summary${view === 'table' && snapshotTick !== null ? `?snapshotTick=${snapshotTick}` : ''}`),
   })
   const boardParams = new URLSearchParams({ pageSize: '30', sort: statusFilter === 'pending' ? 'priority' : 'createdAt', order: 'desc' })
   if (query) boardParams.set('q', query)
@@ -28,18 +41,24 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
     queryKey: ['requests', 'board', query, statusFilter],
     queryFn: () => api<List>(`/api/requests?${boardParams}`),
     placeholderData: keepPreviousData,
-    structuralSharing: (old, next) => ({ ...(next as List),
-      data: mergeList((old as List | undefined)?.data, (next as List).data) }),
+    structuralSharing: shareList,
     enabled: view === 'board',
   })
+  // Freeze the table's world while paging: first page pins a snapshot tick,
+  // Next/Previous read that exact world — no repeated/skipped rows, stable
+  // total pages. Changing search/filter/sort (or leaving the table) re-pins.
+  const frozenParams = new URLSearchParams(listParams)
+  if (snapshotTick !== null) frozenParams.set('snapshotTick', String(snapshotTick))
   const list = useQuery({
-    queryKey: ['requests', 'list', listParams.toString()],
-    queryFn: () => api<List>(`/api/requests?${listParams}`),
+    queryKey: ['requests', 'list', frozenParams.toString()],
+    queryFn: () => api<List>(`/api/requests?${frozenParams}`),
     placeholderData: keepPreviousData,
-    structuralSharing: (old, next) => ({ ...(next as List),
-      data: mergeList((old as List | undefined)?.data, (next as List).data) }),
+    structuralSharing: shareList,
     enabled: view === 'table',
   })
+  const pinTick = list.data?.meta.snapshotTick
+  if (view === 'table' && snapshotTick === null && typeof pinTick === 'number' && !list.isPlaceholderData)
+    setSnapshotTick(pinTick)
   const providers = useQuery({
     queryKey: ['providers'],
     queryFn: () => api<{ data: Provider[] }>('/api/providers'),

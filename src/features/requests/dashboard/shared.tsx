@@ -5,7 +5,7 @@ import { StatusBadge, fmtDate } from '@/features/ui/shared'
 import { type ServiceRequest } from '@/shared/types'
 
 export const tableFeaturesConfig = tableFeatures({ rowSortingFeature, rowPaginationFeature })
-export type RequestList = { data: ServiceRequest[]; meta: { total: number; totalPages: number } }
+export type RequestList = { data: ServiceRequest[]; meta: { total: number; totalPages: number; snapshotTick?: number } }
 export const NO_REQUESTS: ServiceRequest[] = []
 export type Toast = { id: number; text: string; ok: boolean }
 export type MutationLike = { isPending: boolean; error: Error | null; reset: () => void; mutate: (id: string) => void }

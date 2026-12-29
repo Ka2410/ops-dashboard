@@ -19,7 +19,7 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-47_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-48_passing-6e9f18?logo=vitest&logoColor=white)
 
 ![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
@@ -152,7 +152,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 47 Vitest tests (API rules, merge/dedupe, simulator invariants,
+- 48 Vitest tests (API rules, merge/dedupe, simulator invariants,
   pricing/dispatch logic, components) plus Playwright critical flows.
 
 ## Quick start
@@ -196,7 +196,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (47 tests) |
+| `npm run test` | Vitest suite (48 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -353,7 +353,7 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 47 tests
+npm test                          # Vitest — 48 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows

@@ -2,7 +2,7 @@
 import { flexRender, useTable } from '@tanstack/react-table'
 import { ChevronLeft, ChevronRight, Download, Keyboard, Search, TriangleAlert, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { CountUp, ReadOnlyPill, StatusBadge, fmtDate } from '@/features/ui/shared'
 import { type RequestStatus, STATUSES } from '@/shared/types'
 import { NO_REQUESTS, requestColumns, setParams, tableFeaturesConfig, type RequestList } from './shared'
@@ -22,6 +22,24 @@ type Props = {
 
 export function RequestsTableView({ list, counts, isViewer, query, statusFilter, page, totalPages, sorting, tableSearchRef, timerRef, helpDialog, clearFilters, retry, exportCsv }: Props) {
   const router = useRouter()
+  const scrollY = useRef<number | null>(null)
+  useEffect(() => { // keep the reader's place when paging
+    if (scrollY.current !== null) { window.scrollTo(0, scrollY.current); scrollY.current = null }
+  }, [page, list.data])
+  const goPage = (next: number) => { scrollY.current = window.scrollY; setParams({ page: String(next) }) }
+  const pager = (label: string) => (
+    <nav className="flex items-center justify-between gap-2 rounded-full border border-(--border) bg-(--card) p-1.5 shadow-(--shadow-float) md:justify-start md:gap-3" aria-label={label}>
+      <button type="button" disabled={page <= 1} onClick={() => goPage(page - 1)}
+        className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
+        <ChevronLeft size={16} aria-hidden /> Previous
+      </button>
+      <span className="text-sm whitespace-nowrap text-(--muted)" aria-live="polite">Page {page} of {totalPages ?? '…'}</span>
+      <button type="button" disabled={!totalPages || page >= totalPages} onClick={() => goPage(page + 1)}
+        className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
+        Next <ChevronRight size={16} aria-hidden />
+      </button>
+    </nav>
+  )
   const table = useTable({
     features: tableFeaturesConfig, columns: requestColumns, data: list.data?.data ?? NO_REQUESTS, rowCount: list.data?.meta.total,
     manualSorting: true, manualPagination: true, enableSortingRemoval: false,
@@ -116,6 +134,7 @@ export function RequestsTableView({ list, counts, isViewer, query, statusFilter,
             <button type="button" onClick={clearFilters} className="mt-2 inline-flex min-h-11 items-center px-3 text-sm font-semibold text-(--accent) hover:underline">Clear filters</button>
           </div>
         )}
+        <div className="mt-4">{pager('Pagination top')}</div>
         <ul className="mt-4 flex flex-col gap-3 md:hidden" aria-label="Requests">
           {(list.data?.data ?? []).map((r) => (
             <li key={r.id}>
@@ -163,17 +182,7 @@ export function RequestsTableView({ list, counts, isViewer, query, statusFilter,
             </tbody>
           </table>
         </div>
-        <nav className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-b)+14px)] z-30 mt-4 flex items-center justify-between gap-2 rounded-full border border-(--border) bg-(--card) p-1.5 shadow-(--shadow-float) md:static md:justify-start md:gap-3 md:border-0 md:bg-transparent md:p-0 md:shadow-none" aria-label="Pagination">
-          <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
-            className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
-            <ChevronLeft size={16} aria-hidden /> Previous
-          </button>
-          <span className="text-sm text-(--muted)">Page {page} of {totalPages ?? '…'}</span>
-          <button type="button" disabled={!totalPages || page >= totalPages} onClick={() => setParams({ page: String(page + 1) })}
-            className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
-            Next <ChevronRight size={16} aria-hidden />
-          </button>
-        </nav>
+        <div className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-b)+14px)] z-30 mt-4 md:bottom-4">{pager('Pagination')}</div>
       </div>
     </section>
   )

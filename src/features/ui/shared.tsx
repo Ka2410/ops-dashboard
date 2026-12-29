@@ -11,7 +11,7 @@ export const STATUS_STYLE: Record<RequestStatus, { dot: string; bg: string; text
 export function StatusBadge({ status }: { status: RequestStatus }) {
   const s = STATUS_STYLE[status]
   return (
-    <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
+    <span className={`status-badge status-${status} inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]`}
       style={{ background: s.bg, color: s.text }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />{status}
     </span>

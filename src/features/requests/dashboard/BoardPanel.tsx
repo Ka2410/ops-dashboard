@@ -6,7 +6,7 @@ import { type ServiceRequest, STATUSES } from '@/shared/types'
 import { setParams, type RequestList } from './shared'
 
 type Props = {
-  board: { data?: RequestList; isError: boolean; isPending: boolean }
+  board: { data?: RequestList; isError: boolean; isPending: boolean; failureCount?: number }
   providersError: boolean; boardRows: ServiceRequest[]; isViewer: boolean
   query: string; statusFilter: string; now: number
   selectedId: string | null; hoveredId: string | null
@@ -94,7 +94,7 @@ export function BoardPanel({ board, providersError, boardRows, isViewer, query, 
           const next = boardRows[Math.min(boardRows.length - 1, Math.max(0, idx + (e.key === 'ArrowDown' ? 1 : -1)))]
           if (next) { setHoveredId(next.id); selectRequest(next) }
         }}>
-        {(board.isError || providers.isError) && (
+        {(board.isError || providers.isError || ((board.failureCount ?? 0) > 0 && !board.data)) && (
           <p role="alert" className="rounded-[20px] bg-(--card) p-4 text-sm">Could not load data.{' '}
             <button className="font-semibold text-(--accent) hover:underline" onClick={retry}>Retry</button></p>
         )}
@@ -125,7 +125,7 @@ export function BoardPanel({ board, providersError, boardRows, isViewer, query, 
                 <article ref={(el) => { if (el) cardEls.current.set(r.id, el); else cardEls.current.delete(r.id) }} onClick={() => selectRequest(r)} key={flash[r.id] ?? r.id}
                   style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
                   onMouseEnter={() => setHoveredId(r.id)} onMouseLeave={() => setHoveredId(null)}
-                  className={`card-lift rise-in relative cursor-pointer overflow-hidden rounded-[20px] border bg-(--card) p-4 shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] ${
+                  className={`card-lift relative cursor-pointer overflow-hidden rounded-[20px] border bg-(--card) p-4 shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] ${
                     flash[r.id] ? 'card-flash' : ''} ${
                     isSel ? 'border-(--accent)/50 shadow-[inset_0_0_0_1px_rgba(47,107,255,.35),0_14px_34px_rgba(47,107,255,.14)]' : hoveredId === r.id ? 'border-(--accent)/40' : 'border-(--border)'}`}>
                   {isSel && <span className="absolute inset-y-2 left-0 w-[5px] rounded-r-full bg-(--accent)" aria-hidden />}

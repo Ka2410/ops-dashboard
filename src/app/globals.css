@@ -422,3 +422,27 @@ img, svg, video { max-width: 100%; }
 .scroll-visible{ scrollbar-width:thin; scrollbar-color:rgba(130,138,155,.55) transparent; }
 .scroll-visible::-webkit-scrollbar{ width:5px; }
 .scroll-visible::-webkit-scrollbar-thumb{ background:rgba(130,138,155,.55); border-radius:999px; }
+
+/* ===== Dark clarity pass: lifted surfaces, readable secondary text ===== */
+[data-theme="dark"]{
+  --bg:#17161c; --panel:#2a2933; --card:#35343f; --chip:#3d3c49; --secondary:#454452;
+  --text:#f4f4f8; --muted:#d3d5df; --border:rgba(205,215,245,.24);
+  --float-bg:rgba(46,48,62,.97); --float-solid:#2e303e;
+  --float-text:#ffffff; --float-muted:rgba(255,255,255,.88);
+  --float-chip:rgba(140,175,255,.22); --float-border:rgba(175,195,245,.34);
+  --glass-bg:rgba(46,45,58,.97); --glass-border:rgba(190,205,245,.30);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.20);
+  --shadow-card:0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.30);
+}
+[data-theme="dark"] .glass-panel{ background:rgba(42,41,52,.97); }
+[data-theme="dark"] header.glass-panel, [data-theme="dark"] nav.glass-panel{ background:#2c2b36; }
+[data-theme="dark"] .warm-panel{ background:linear-gradient(160deg,#37312a 0%,#33303a 42%,#2d2c38 78%,#2a3040 100%); }
+[data-theme="dark"] .capsule{ border-color:var(--float-border); }
+[data-theme="dark"] .capsule .lucide{ stroke-width:2.4; }
+[data-theme="dark"] .status-pending{ background:rgba(245,197,66,.30) !important; color:#ffd968 !important; box-shadow:inset 0 0 0 1px rgba(255,217,104,.45); }
+[data-theme="dark"] .status-accepted{ color:#a8c8ff !important; }
+[data-theme="dark"] .status-completed{ color:#7fe3ae !important; }
+[data-theme="dark"] .status-cancelled{ color:#ffb3ab !important; }
+[data-theme="dark"] .waiting-badge{ background:rgba(245,197,66,.26) !important; color:#ffd968 !important; box-shadow:inset 0 0 0 1px rgba(255,217,104,.4); }
+[data-theme="dark"] .stat-tile{ background:rgba(255,255,255,.05); }
+[data-theme="dark"] .timeline-line{ opacity:.95; }

@@ -288,9 +288,11 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
     worldContext.run({ store: world, journal, dirty: false, replaying: true, tick: 0, anchorMs }, () => {
       if (!resume) for (const a of byTick.get(0) ?? []) applyAction(a)
       for (let t = startTick + 1; t <= ticks; t++) {
+        // Manual actions land before that tick's simulation, so an
+        // operator's cancel/assign cannot be pre-empted by auto-dispatch.
+        for (const a of byTick.get(t) ?? []) applyAction(a)
         tickInner()
         if (t % 100 === 0) pruneTerminal()
-        for (const a of byTick.get(t) ?? []) applyAction(a)
       }
       // Actions recorded after the last completed tick (same 3s window).
       for (const [t, actions] of byTick) if (t > ticks) for (const a of actions) applyAction(a)

@@ -64,3 +64,21 @@ it('mergeList never lets an older version overwrite a newer one', () => {
   const incoming = [{ id: 'REQ-1', version: 2, status: 'pending' }]
   expect(mergeList(current, incoming)[0].status).toBe('accepted')
 })
+
+it('snapshot pagination is stable: no repeated rows, same total', async () => {
+  const { GET: list } = await import('@/app/api/requests/route')
+  const { login } = await import('@/server/auth')
+  const { NextRequest } = await import('next/server')
+  const cookie = `session=${login('admin@example.com', 'Admin123!').id}`
+  const get = async (qs: string) => (await list(new NextRequest(`http://localhost/api/requests?${qs}`,
+    { headers: { cookie } }), undefined)).json()
+  const p1 = await get('page=1&pageSize=10')
+  const snap = p1.meta.snapshotTick
+  expect(typeof snap).toBe('number')
+  const p2 = await get(`page=2&pageSize=10&snapshotTick=${snap}`)
+  const p3 = await get(`page=3&pageSize=10&snapshotTick=${snap}`)
+  const ids = [...p1.data, ...p2.data, ...p3.data].map((r: { id: string }) => r.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(p2.meta.total).toBe(p1.meta.total)
+  expect(p3.meta.totalPages).toBe(p1.meta.totalPages)
+})

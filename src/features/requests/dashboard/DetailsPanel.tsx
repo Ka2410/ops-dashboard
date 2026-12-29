@@ -48,8 +48,7 @@ export function DetailsPanel({ selected, liveProvider, providers: providerList, 
         {detailsOpen && (<>
         <h2 className="mt-3 text-[28px] leading-8 font-extrabold tracking-[-0.02em]">{selected.customerName}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <StatusBadge status={selected.status} />
-          <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(247,209,84,.35)] px-3 py-1 text-xs font-bold text-[#7a5b00]">
+          <span className="waiting-badge inline-flex items-center gap-2 rounded-full bg-[rgba(247,209,84,.35)] px-3 py-1 text-xs font-bold text-[#7a5b00]">
             {selected.status === 'pending' ? `Waiting ${waitingLabel(selected.createdAt, now)}` : `Updated ${relativeTime(selected.updatedAt, now)}`}
           </span>
           {selected.provider && (
@@ -65,9 +64,9 @@ export function DetailsPanel({ selected, liveProvider, providers: providerList, 
             [selected.status === 'pending' ? waitingLabel(selected.createdAt, now) : waitingLabel(selected.createdAt, Date.parse(selected.updatedAt)), selected.status === 'pending' ? 'Waiting' : 'Duration'],
             [relativeTime(selected.createdAt, now).replace(' ago', ''), 'Created ago'],
           ] as [React.ReactNode, string][]).map(([value, label]) => (
-            <div key={label} className="rounded-[20px] bg-(--chip)/70 px-1.5 py-2">
+            <div key={label} className="stat-tile rounded-[20px] border border-(--border) bg-(--chip)/70 px-1.5 py-2.5">
               <span className="stat-value block">{value}</span>
-              <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
+              <span className="mt-1 block text-[10px] font-bold tracking-[.08em] text-(--muted) uppercase">{label}</span>
             </div>
           ))}
         </div>
@@ -107,11 +106,11 @@ export function DetailsPanel({ selected, liveProvider, providers: providerList, 
               : { label: 'Delivered', at: selected.completedAt, done: !!selected.completedAt },
           ].map((step, i, arr) => (
             <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
-              {i < arr.length - 1 && <span className={`absolute top-4 left-[5px] h-full w-0.5 rounded-full ${step.done ? 'bg-(--accent)/50' : 'bg-(--border)'}`} aria-hidden />}
+              {i < arr.length - 1 && <span className={`timeline-line absolute top-4 left-[5px] h-full w-0.5 rounded-full ${step.done ? 'bg-(--accent)/70' : 'bg-(--border)'}`} aria-hidden />}
               <span className={`relative mt-1 h-3 w-3 shrink-0 rounded-full ring-4 ${step.done ? (step.label==='Cancelled' ? 'bg-red-500 ring-red-500/15' : 'bg-(--accent) ring-(--accent)/15') : 'bg-(--border) ring-transparent'}`} aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className={`block text-[13px] font-semibold ${step.done ? '' : 'text-(--muted)'}`}>{step.label}</span>
-                <span className="block text-[11px] text-(--muted)">{step.at ? `${fmtDate(step.at)} · ${relativeTime(step.at, now)}` : 'Waiting…'}</span>
+                <span className="timeline-time block text-[11.5px] font-medium text-(--muted)">{step.at ? `${fmtDate(step.at)} · ${relativeTime(step.at, now)}` : 'Waiting…'}</span>
               </span>
             </li>
           ))}
@@ -170,9 +169,9 @@ export function DetailsPanel({ selected, liveProvider, providers: providerList, 
             [relativeTime(liveProvider.lastLocationAt, now).replace(' ago', ''), 'Last update'],
             [liveProvider.status, 'Status'],
           ].map(([value, label]) => (
-            <div key={label} className="rounded-[20px] bg-(--chip)/70 px-1.5 py-2">
+            <div key={label} className="stat-tile rounded-[20px] border border-(--border) bg-(--chip)/70 px-1.5 py-2.5">
               <span className="stat-value block capitalize">{value}</span>
-              <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
+              <span className="mt-1 block text-[10px] font-bold tracking-[.08em] text-(--muted) uppercase">{label}</span>
             </div>
           ))}
         </div>

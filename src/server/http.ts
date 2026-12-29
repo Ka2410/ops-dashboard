@@ -26,8 +26,12 @@ export function route<C>(handler: (req: NextRequest, ctx: C) => Promise<NextResp
     const journal = (verifyPayload<JournalAction[]>(req.cookies.get(JOURNAL_COOKIE)?.value) ?? [])
       .filter((a) => a && typeof a.tick === 'number' && a.tick >= 0)
       .slice(-24)
-    const world = buildWorld(anchorMs, tick, journal, applyJournalAction)
-    const context = { store: world, journal: [...journal], dirty: false, replaying: false, tick, anchorMs }
+    const snapRaw = req.method === 'GET' ? req.nextUrl.searchParams.get('snapshotTick') : null
+    const snapParam = snapRaw === null ? NaN : Number(snapRaw)
+    const snapshotTick = Number.isInteger(snapParam) && snapParam >= 0 && snapParam <= tick ? snapParam : undefined
+    const world = buildWorld(anchorMs, snapshotTick ?? tick,
+      snapshotTick === undefined ? journal : journal.filter((a) => a.tick <= snapshotTick), applyJournalAction)
+    const context = { store: world, journal: [...journal], dirty: false, replaying: false, tick, anchorMs, snapshotTick }
     let res: NextResponse
     try {
       res = await worldContext.run(context, () => handler(req, ctx))
