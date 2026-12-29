@@ -127,23 +127,26 @@ export function relativeTime(iso: string, now: number) {
   if (h < 24) return `${h}h ago`
   return `${Math.round(h / 24)}d ago`
 }
-export function CountUp({ value }: { value: number | undefined }) {
+export function CountUp({ value, decimals = 0 }: { value: number | undefined; decimals?: number }) {
   const [display, setDisplay] = useState(value ?? 0)
+  const [breathe, setBreathe] = useState(0)
   const prev = useRef(value ?? 0)
   useEffect(() => {
     if (value === undefined) return
     const from = prev.current, to = value
-    if (from === to) { setDisplay(to); return }
-    const start = performance.now(), dur = 600
+    if (from === to) return
+    setBreathe((b) => b + 1)
+    if (prefersReducedMotion()) { prev.current = to; const id = requestAnimationFrame(() => setDisplay(to)); return () => cancelAnimationFrame(id) }
+    const start = performance.now(), dur = 700
     let raf = 0
     const tick = (t: number) => {
       const k = Math.min(1, (t - start) / dur)
       const eased = 1 - Math.pow(1 - k, 3)
-      setDisplay(Math.round(from + (to - from) * eased))
+      setDisplay(from + (to - from) * eased)
       if (k < 1) raf = requestAnimationFrame(tick); else prev.current = to
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [value])
-  return <>{value === undefined ? '…' : display}</>
+  return <span key={breathe} className={`breathing ${breathe ? 'number-breathe' : ''}`}>{value === undefined ? '…' : display.toFixed(decimals)}</span>
 }

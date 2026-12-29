@@ -96,8 +96,12 @@ double-assigned. Seed state starts mid-cycle: 4 providers heading to pickup,
   chip with road distance; Dynamic-Island live pill expands on events.
 - Details: stats, progress timeline; admin Assign Nearest + Cancel as
   distinct actions; viewer read-only message only.
-- Table: API search/filter/sort/pagination, summary counts incl. SLA
-  breaches, CSV export of current filter.
+- All Requests page (`/requests`): KPI strip on top, full-width table with
+  API search/filter/sort/pagination (filters in the URL), summary counts
+  incl. SLA breaches, CSV export of current filter. Clicking a row returns
+  to the Board with that request selected and its route shown
+  (`/?selected=REQ-…`). The Board page itself is focused board + map with
+  no long-scroll table. `/requests/[id]` remains the direct details page.
 - Keyboard: Ctrl/Cmd+K search, arrows + Enter on board, `?` help, Esc closes.
 - Design: Apple-style separated floating glass clusters, 8pt spacing, strict
   type hierarchy, 20–28px radii, press/hover feedback, friendly empty
@@ -106,7 +110,8 @@ double-assigned. Seed state starts mid-cycle: 4 providers heading to pickup,
 
 ## Architecture
 
-- `src/app` — pages (`/`, `/map` providers, `/requests/[id]`, `/login`) and
+- `src/app` — pages (`/` board, `/map` providers, `/requests` all-requests table,
+  `/requests/[id]` details, `/welcome`, `/login`) and
   mock REST handlers (`/api/auth/*`, `/api/requests`, `/:id`, `/:id/cancel`,
   `/:id/assign-nearest`, `/summary`, `/api/providers`, `/api/events` SSE).
 - `src/server` — seeded in-memory store (36 requests, 10 providers across
@@ -149,3 +154,14 @@ implementation, design iteration, and tests, as permitted by the brief. The
 candidate understands and can explain the implementation: architecture,
 permissions, state machine, real-time merge/resync, routing, and tests are
 documented above.
+
+## UX journey (v8)
+- **First-time onboarding** (`/welcome`): three skippable live-demo screens (route drawing + courier travelling + new-request pulse; Assign Nearest highlighting the nearest courier and drawing its route; Admin→Viewer morph where action buttons fade and the Read-only badge appears), each with its own calm map reaction shown once before login, stored in `localStorage` (`opsboard-welcome-done`); never shown again after skip/complete, replayable via "Watch intro" on the login page, and logged-in users are redirected away.
+- **Premium login**: split layout with one-tap demo account chips (Admin/Viewer fill credentials) and a non-interactive live Leaflet mini-map preview of Cairo with an animated route (needs internet for tiles; gradient fallback offline).
+- **First-login guided tour**: four steps (board, map, bell, details/actions), once only (`opsboard-tour-done`), skippable, Esc closes.
+- **Connection story**: reconnecting/offline banner keeps last known data visible; "Back live — data resynced" confirms recovery after resync.
+- **Request timeline**: created → assigned → picked up → delivered/cancelled with timestamps derived from `createdAt/acceptedAt/pickedUpAt/completedAt/cancelledAt`, plus the courier's current phase. Assumption: seeded historical requests may have approximate phase timestamps.
+- **Providers page**: cards with phase, current shipment, deliveries today (counted from the latest 50 requests — an approximation in this mock), last update/stale; clicking flies to the courier.
+- **KPI strip**: deliveries today (completed count), average waiting of pending requests on the board, SLA compliance = 100 × (1 − breaches / (pending + completed)), count-up animated.
+- **Command palette** (Ctrl/Cmd+K): search requests + providers, arrow-key navigation, Enter jumps to the selection.
+- **Presentation mode**: map full width, board hidden, Esc exits.

@@ -223,3 +223,92 @@ dialog::backdrop { background: rgba(10, 12, 18, 0.55); backdrop-filter: blur(2px
 [data-theme="dark"] .leaflet-container.ops-map .leaflet-tile-pane {
   filter: invert(.87) hue-rotate(185deg) saturate(.55) brightness(1.04) contrast(.92);
 }
+
+/* v8 onboarding/login mini map */
+.mini-route { stroke-dasharray: 8 10; animation: mini-dash 1.6s linear infinite; }
+@keyframes mini-dash { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .mini-route { animation: none; } }
+
+/* ===== v9 living onboarding / login ===== */
+.mini-pulse { position: relative; display: block; width: 34px; height: 34px; }
+.mini-pulse-ring {
+  position: absolute; inset: 0; border-radius: 999px;
+  border: 2px solid #f59e0b; animation: pulse-ring 1.9s ease-out infinite;
+}
+.mini-pulse-core {
+  position: absolute; inset: 7px; border-radius: 999px;
+  background: #f59e0b; color: #fff; border: 2px solid #fff;
+  display: flex; align-items: center; justify-content: center;
+  font: 800 12px Inter, sans-serif; box-shadow: 0 6px 16px rgba(0,0,0,.28);
+}
+@keyframes soft-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(47,107,255,.0), 0 6px 18px rgba(47,107,255,.32); }
+  50% { box-shadow: 0 0 0 6px rgba(47,107,255,.16), 0 6px 18px rgba(47,107,255,.32); }
+}
+.assign-glow { animation: soft-glow 2.6s ease-in-out infinite; }
+.morph-fade { transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
+.engraved { text-shadow: 0 1px 0 rgba(255,255,255,.55), 0 -1px 1px rgba(16,24,40,.14); }
+[data-theme="dark"] .engraved { text-shadow: 0 1px 0 rgba(255,255,255,.10), 0 -1px 1px rgba(0,0,0,.5); }
+@media (prefers-reduced-motion: reduce) {
+  .mini-pulse-ring, .assign-glow { animation: none; }
+  .morph-fade { transition: none; }
+}
+
+/* ===== v10 visionOS glass, breathing numbers, shared transitions ===== */
+:root{
+  --glass-bg: color-mix(in srgb, var(--card) 72%, transparent);
+  --glass-border: rgba(255,255,255,.55);
+  --glass-edge: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(16,24,40,.05), inset 1px 0 0 rgba(255,255,255,.35);
+  --glass-shadow: 0 24px 60px rgba(16,24,40,.20), 0 4px 16px rgba(16,24,40,.10);
+}
+[data-theme="dark"]{
+  --glass-bg: rgba(38,40,52,.66);
+  --glass-border: rgba(150,170,220,.24);
+  --glass-edge: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.28), inset 1px 0 0 rgba(180,200,255,.10);
+  --glass-shadow: 0 24px 60px rgba(0,0,0,.48), 0 4px 16px rgba(0,0,0,.32), 0 0 0 1px rgba(120,160,255,.05);
+}
+.glass{
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow: var(--glass-shadow), var(--glass-edge);
+}
+.capsule{
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow: 0 20px 48px rgba(10,14,24,.30), 0 4px 14px rgba(10,14,24,.16), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.18);
+}
+.glass-panel{
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(1.45);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  box-shadow: var(--glass-shadow), var(--glass-edge);
+}
+[data-theme="dark"] .glass-panel{ background: rgba(36,35,43,.78); }
+.breathing{ font-variant-numeric: tabular-nums; display:inline-block; }
+@keyframes number-breathe{0%{transform:scale(1)}35%{transform:scale(1.07)}100%{transform:scale(1)}}
+.number-breathe{ animation:number-breathe .55s var(--ease-out); transform-origin:left center; }
+@keyframes live-breathe{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(52,211,153,.45)}50%{transform:scale(1.18);box-shadow:0 0 0 6px rgba(52,211,153,0)}}
+.live-dot{ animation:live-breathe 2.2s ease-in-out infinite; }
+.sla-track{height:7px;border-radius:999px;background:var(--chip);overflow:hidden;box-shadow:inset 0 1px 2px rgba(16,24,40,.10)}
+.sla-fill{height:100%;border-radius:999px;transition:width .9s var(--ease-out);background:linear-gradient(90deg,#34d399,#22a06b)}
+.sla-fill.warn{background:linear-gradient(90deg,#fbbf24,#f59e0b)}
+.sla-fill.bad{background:linear-gradient(90deg,#f87171,#e5484d)}
+.route-progress{position:relative;height:22px}
+.route-progress .track{position:absolute;left:10px;right:10px;top:50%;height:3px;transform:translateY(-50%);border-radius:999px;background:var(--border)}
+.route-progress .fill{position:absolute;left:10px;top:50%;height:3px;transform:translateY(-50%);border-radius:999px;background:linear-gradient(90deg,#5b8cff,var(--accent));transition:width .8s var(--ease-out)}
+.route-progress .node{position:absolute;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border-radius:999px;border:3px solid var(--panel);background:var(--border);box-shadow:0 3px 8px rgba(16,24,40,.18);transition:background .4s ease,transform .4s var(--ease-spring)}
+.route-progress .node.on{background:var(--accent);transform:translate(-50%,-50%) scale(1.15)}
+@keyframes slide-copy{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.slide-copy{animation:slide-copy .65s var(--ease-out) both}
+@keyframes stage-morph{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
+.stage-morph{animation:stage-morph .7s var(--ease-out) both}
+@keyframes details-enter{from{opacity:0;transform:translateX(14px) scale(.985)}to{opacity:1;transform:none}}
+.details-enter{animation:details-enter .38s var(--ease-out) both;transform-origin:left center}
+.details-closing{opacity:0;transform:translateX(10px) scale(.99);transition:opacity .2s ease,transform .2s ease}
+@media (prefers-reduced-motion: reduce){
+  .number-breathe,.live-dot,.slide-copy,.stage-morph,.details-enter{animation:none}
+  .details-closing{transition:none}
+  .sla-fill,.route-progress .fill{transition:none}
+}

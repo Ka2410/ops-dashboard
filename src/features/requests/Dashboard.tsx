@@ -1,14 +1,14 @@
 'use client'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef, flexRender, rowPaginationFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table'
-import { Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Inbox, Keyboard, Search, SlidersHorizontal, TriangleAlert, UserPlus, X } from 'lucide-react'
+import { Box, Check, Maximize, Minimize, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Inbox, Keyboard, Search, SlidersHorizontal, TriangleAlert, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mergeList } from '@/features/live/merge'
 import { useNotifications } from '@/features/live/LiveProvider'
 import { RealMap } from '@/features/providers/RealMap'
-import { CountUp, ProviderAvatar, ProviderBadge, ReadOnlyPill, STATUS_STYLE, StatusBadge, coords, distanceKm, fmtDate, fmtDay, relativeTime, useNow, waitingLabel } from '@/features/ui/shared'
+import { CountUp, ProviderAvatar, ProviderBadge, ReadOnlyPill, STATUS_STYLE, StatusBadge, coords, distanceKm, fmtDate, fmtDay, prefersReducedMotion, relativeTime, useNow, waitingLabel } from '@/features/ui/shared'
 import { api } from '@/lib/api'
 import { type Provider, type RequestStatus, type Role, type ServiceRequest, STATUSES } from '@/shared/types'
 
@@ -33,8 +33,9 @@ function setParams(changes: Record<string, string>) {
   history.replaceState(null, '', `?${p}`)
 }
 
-export function Dashboard() {
+export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const params = useSearchParams()
+  const router = useRouter()
   const page = Number(params.get('page')) || 1
   const statusFilter = params.get('status') ?? ''
   const query = params.get('q') ?? ''
@@ -43,7 +44,7 @@ export function Dashboard() {
   const dialog = useRef<HTMLDialogElement>(null)
   const client = useQueryClient()
   const now = useNow(15000)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('selected'))
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
   const [copied, setCopied] = useState(false)
   const [showChips, setShowChips] = useState(true)
@@ -53,10 +54,28 @@ export function Dashboard() {
   const [flash, setFlash] = useState<Record<string, number>>({})
   const [toasts, setToasts] = useState<{ id: number; text: string; ok: boolean }[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
+  const cardEls = useRef(new Map<string, HTMLElement>())
+  const detailsEl = useRef<HTMLDivElement>(null)
   const helpDialog = useRef<HTMLDialogElement>(null)
   const prevStatus = useRef<Map<string, RequestStatus>>(new Map())
   const { latest: latestEvent } = useNotifications()
   const [dismissedEvent, setDismissedEvent] = useState<string | null>(null)
+  const [presenting, setPresenting] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteQ, setPaletteQ] = useState('')
+  const [paletteIdx, setPaletteIdx] = useState(0)
+  const [tourStep, setTourStep] = useState<number | null>(null)
+  const endTour = () => { setTourStep(null); try { localStorage.setItem('opsboard-tour-done','1') } catch {} }
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    try { if (view === 'board' && !localStorage.getItem('opsboard-tour-done')) t = setTimeout(() => setTourStep(0), 600) } catch {}
+    return () => clearTimeout(t)
+  }, [])
+  useEffect(() => {
+    if (tourStep === null) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') endTour() }
+    addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey)
+  })
   const island = latestEvent && latestEvent.id !== dismissedEvent ? latestEvent.text : null
   useEffect(() => {
     if (!latestEvent) return
@@ -113,17 +132,22 @@ export function Dashboard() {
   }, [boardRows])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(true); setPaletteQ(''); setPaletteIdx(0) }
       const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')
       if (!typing && e.key === '?') { e.preventDefault(); helpDialog.current?.showModal() }
-      if (e.key === 'Escape') { setSelectedId(null); setSelectedProvider(null) }
+      if (e.key === 'Escape') { setSelectedId(null); setSelectedProvider(null); setPresenting(false); setPaletteOpen(false) }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
+  const selectedQuery = useQuery({
+    queryKey: ['requests', 'one', selectedId],
+    queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${selectedId}`),
+    enabled: !!selectedId && view === 'board',
+  })
   const selected = useMemo(
-    () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? null,
-    [boardRows, list.data, selectedId],
+    () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? selectedQuery.data?.data ?? null,
+    [boardRows, list.data, selectedId, selectedQuery.data],
   )
   const liveProvider = selectedProvider
     ? providers.data?.data.find((p) => p.id === selectedProvider.id) ?? selectedProvider
@@ -173,20 +197,35 @@ export function Dashboard() {
     },
   })
   const retry = () => { list.refetch(); counts.refetch(); board.refetch(); providers.refetch() }
-  const selectRequest = (r: ServiceRequest) => { setSelectedId(r.id); setSelectedProvider(null); setDetailsOpen(true) }
+  // Calm details transition: panel width animates in layout, inner card
+  // fades/slides in (keyed by selection). No cloned-card FLIP — it fought
+  // the width transition + map resize and landed on a stale rect.
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [closing, setClosing] = useState(false)
+  const selectRequest = (r: ServiceRequest) => {
+    clearTimeout(closeTimer.current); setClosing(false)
+    setSelectedId(r.id); setSelectedProvider(null); setDetailsOpen(true)
+  }
+  const closeSelection = (clear: () => void) => {
+    if (prefersReducedMotion()) { clear(); return }
+    clearTimeout(closeTimer.current); setClosing(true)
+    closeTimer.current = setTimeout(() => { setClosing(false); clear() }, 200)
+  }
+  const closeDetails = () => closeSelection(() => setSelectedId(null))
+  const closeProvider = () => closeSelection(() => setSelectedProvider(null))
   const clearFilters = () => setParams({ q: '', status: '' })
 
   return (
     <div className="flex flex-col">
       {/* ===== Routex main screen ===== */}
-      <section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
+      {view === 'board' && (<section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
         {/* Floating board card */}
-        <div className="warm-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[392px]">
+        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] border border-(--border)/60 lg:w-[392px]">
           <div className="px-5 pt-6 pb-3">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[20px] font-bold tracking-tight">Request Board</h1>
               {isViewer && <ReadOnlyPill />}
-              <span className="ml-auto text-xs font-medium text-(--muted)">{board.data?.meta.total ?? '…'} requests</span>
+              <span className="ml-auto text-xs font-medium text-(--muted)"><CountUp value={board.data?.meta.total} /> requests</span>
             </div>
             {isViewer && (
               <p className="mt-1.5 text-xs text-(--muted)">You can view the board, table, details and live map. Only an operations admin can cancel a pending request.</p>
@@ -272,7 +311,7 @@ export function Dashboard() {
                 const isSel = selectedId === r.id
                 return (
                   <li key={r.id}>
-                    <article onClick={() => selectRequest(r)} key={flash[r.id] ?? r.id}
+                    <article ref={(el) => { if (el) cardEls.current.set(r.id, el); else cardEls.current.delete(r.id) }} onClick={() => selectRequest(r)} key={flash[r.id] ?? r.id}
                       style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
                       onMouseEnter={() => setHoveredId(r.id)} onMouseLeave={() => setHoveredId(null)}
                       className={`card-lift rise-in relative cursor-pointer overflow-hidden rounded-[20px] border bg-(--card) p-4 shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] ${
@@ -291,6 +330,12 @@ export function Dashboard() {
                           <span className="mt-1 block text-[11px] text-(--muted)">
                             {r.status === 'pending' ? `waiting ${waitingLabel(r.createdAt, now)}` : `${r.customerName} · ${relativeTime(r.updatedAt, now)}`}
                           </span>
+                          {r.status === 'pending' && (
+                            <span className="sla-track mt-2 block w-24" role="progressbar" aria-label="Waiting time toward 30 minute SLA" aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.min(30, Math.round((now - Date.parse(r.createdAt)) / 60000))}>
+                              <span className={`sla-fill block ${now - Date.parse(r.createdAt) > 30 * 60_000 ? 'bad' : now - Date.parse(r.createdAt) > 20 * 60_000 ? 'warn' : ''}`}
+                                style={{ width: `${Math.min(100, ((now - Date.parse(r.createdAt)) / (30 * 60_000)) * 100)}%` }} />
+                            </span>
+                          )}
                           {r.status === 'pending' && now - Date.parse(r.createdAt) > 30 * 60_000 && (
                             <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-red-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-red-600">
                               <TriangleAlert size={11} aria-hidden /> SLA breach
@@ -326,24 +371,29 @@ export function Dashboard() {
           </div>
         </div>
 
+        )}
         {/* Map + floating details (details shrinks the map on desktop, bottom sheet on mobile) */}
         <div className="relative flex min-h-[560px] flex-1 lg:min-h-0">
-          <div className="fade-in relative min-w-0 flex-1">
+          <div data-tour="map" className="fade-in relative min-w-0 flex-1">
             <RealMap providers={providers.data?.data ?? []} selected={selected}
               hovered={boardRows.find((r) => r.id === hoveredId) ?? null}
               selectedProvider={liveProvider}
               hoveredProvider={hoverProvider}
-              onSelectProvider={(p) => { setSelectedProvider(p); setSelectedId(null); setDetailsOpen(true) }}
+              onSelectProvider={(p) => { clearTimeout(closeTimer.current); setClosing(false); setSelectedProvider(p); setSelectedId(null); setDetailsOpen(true) }}
               onSelectRequest={selectRequest}
               onHoverProvider={setHoverProvider} now={now}
               requests={boardRows}
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
  />
+            <button type="button" onClick={() => setPresenting(v=>!v)} aria-label={presenting?'Exit presentation mode':'Presentation mode: map full width'}
+              className="capsule absolute right-4 bottom-24 z-[600] flex h-11 w-11 items-center justify-center rounded-[15px] transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              {presenting ? <Minimize size={17} aria-hidden /> : <Maximize size={17} aria-hidden />}
+            </button>
             {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-3.5 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
             <div aria-live="polite" className={`capsule pointer-events-none absolute top-4 left-1/2 z-[600] flex -translate-x-1/2 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
               island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
-              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400" aria-hidden />
-              <span className="truncate">{island ?? 'Live'}</span>
+              <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden />
+              <span key={island ?? 'live'} className="number-breathe truncate tabular-nums">{island ?? 'Live'}</span>
             </div>
           </div>
 
@@ -353,7 +403,7 @@ export function Dashboard() {
                 ? 'sheet-in lg:ml-4 lg:w-[348px] lg:opacity-100'
                 : 'pointer-events-none hidden lg:ml-0 lg:block lg:w-0 lg:opacity-0'
             }`}>
-            <div className="glass nice-scroll h-full w-full overflow-y-auto rounded-[28px] border border-white/40 p-5 shadow-(--shadow-float) lg:w-[348px]">
+            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter h-full w-full overflow-y-auto rounded-[28px] p-5 lg:w-[348px] ${closing ? 'details-closing' : ''}`}>
             {selected ? (
             <article aria-label={`Details for ${selected.id}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
@@ -368,7 +418,7 @@ export function Dashboard() {
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
                   {detailsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                 </button>
-                <button type="button" aria-label="Close details" onClick={() => setSelectedId(null)}
+                <button type="button" aria-label="Close details" onClick={closeDetails}
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
               </header>
               {detailsOpen && (<>
@@ -386,11 +436,11 @@ export function Dashboard() {
                 {isViewer && <ReadOnlyPill />}
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Request statistics">
-                {[
-                  [`${distanceKm(selected.pickup, selected.destination)} km`, 'Distance'],
+                {([
+                  [<><CountUp value={Number(distanceKm(selected.pickup, selected.destination))} decimals={1} /> km</>, 'Distance'],
                   [selected.status === 'pending' ? waitingLabel(selected.createdAt, now) : waitingLabel(selected.createdAt, Date.parse(selected.updatedAt)), selected.status === 'pending' ? 'Waiting' : 'Duration'],
                   [relativeTime(selected.createdAt, now).replace(' ago', ''), 'Created ago'],
-                ].map(([value, label]) => (
+                ] as [React.ReactNode, string][]).map(([value, label]) => (
                   <div key={label} className="rounded-[16px] bg-(--chip)/70 px-1.5 py-2.5">
                     <span className="stat-value block">{value}</span>
                     <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
@@ -415,20 +465,28 @@ export function Dashboard() {
                   </div>
                 </div>
               </dl>
-              <ol className="mt-4 flex items-center" aria-label="Request progress">
-                {['Created', 'Accepted', selected.status === 'cancelled' ? 'Cancelled' : 'Completed'].map((step, i) => {
-                  const done = i === 0 || (i === 1 && selected.status !== 'pending') || (i === 2 && (selected.status === 'completed' || selected.status === 'cancelled'))
-                  return (
-                    <li key={step} className="flex flex-1 items-center last:flex-none">
-                      <span className="flex flex-col items-center gap-1">
-                        <span className={`h-2.5 w-2.5 rounded-full ring-4 ${done ? (step === 'Cancelled' ? 'bg-red-500 ring-red-500/15' : 'bg-(--accent) ring-(--accent)/15') : 'bg-(--border) ring-transparent'}`} />
-                        <span className={`text-[10.5px] font-medium ${done ? 'text-(--text)' : 'text-(--muted)'}`}>{step}</span>
-                      </span>
-                      {i < 2 && <span className={`mx-1.5 mb-4 h-0.5 flex-1 rounded-full ${done ? 'bg-(--accent)/60' : 'bg-(--border)'}`} aria-hidden />}
-                    </li>
-                  )
-                })}
+              <ol className="mt-5 flex flex-col" aria-label="Request timeline">
+                {[
+                  { label: 'Created', at: selected.createdAt, done: true },
+                  { label: selected.provider ? `Assigned to ${selected.provider.name}` : 'Assigned', at: selected.acceptedAt, done: !!selected.acceptedAt },
+                  { label: 'Picked up', at: selected.pickedUpAt, done: !!selected.pickedUpAt },
+                  selected.status === 'cancelled'
+                    ? { label: 'Cancelled', at: selected.cancelledAt, done: true }
+                    : { label: 'Delivered', at: selected.completedAt, done: !!selected.completedAt },
+                ].map((step, i, arr) => (
+                  <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
+                    {i < arr.length - 1 && <span className={`absolute top-4 left-[5px] h-full w-0.5 rounded-full ${step.done ? 'bg-(--accent)/50' : 'bg-(--border)'}`} aria-hidden />}
+                    <span className={`relative mt-1 h-3 w-3 shrink-0 rounded-full ring-4 ${step.done ? (step.label==='Cancelled' ? 'bg-red-500 ring-red-500/15' : 'bg-(--accent) ring-(--accent)/15') : 'bg-(--border) ring-transparent'}`} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[13px] font-semibold ${step.done ? '' : 'text-(--muted)'}`}>{step.label}</span>
+                      <span className="block text-[11px] text-(--muted)">{step.at ? `${fmtDate(step.at)} · ${relativeTime(step.at, now)}` : 'Waiting…'}</span>
+                    </span>
+                  </li>
+                ))}
               </ol>
+              {selected.provider && (() => { const cp = providers.data?.data.find(p=>p.id===selected.provider!.id); return cp ? (
+                <p className="mt-2 rounded-2xl bg-(--chip)/70 px-4 py-2.5 text-xs font-medium">Courier now: <strong>{cp.phase === 'to-pickup' ? 'heading to pickup' : cp.phase === 'delivering' ? 'delivering to destination' : cp.phase}</strong> · updated {relativeTime(cp.lastLocationAt, now)}</p>
+              ) : null })()}
               {(cancel.error || assign.error) && <p role="alert" className="mt-2 text-sm text-red-600">{(cancel.error ?? assign.error)?.message}</p>}
               <div className="mt-4 flex flex-col gap-2">
                 {isAdmin && selected.status === 'pending' && (<>
@@ -454,7 +512,7 @@ export function Dashboard() {
               <header className="flex items-center gap-2 text-xs text-(--muted)">
                 <span>Provider: <strong className="text-(--text)">{liveProvider.id}</strong></span>
                 <span className="ml-auto"><ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} phase={liveProvider.phase} /></span>
-                <button type="button" aria-label="Close provider details" onClick={() => setSelectedProvider(null)}
+                <button type="button" aria-label="Close provider details" onClick={closeProvider}
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
               </header>
               <div className="mt-3 flex items-center gap-3">
@@ -497,11 +555,11 @@ export function Dashboard() {
             </div>
           </aside>
         </div>
-      </section>
+      </section>)}
 
-      {/* ===== Summary + full table ===== */}
-      <section id="table" className="px-3 pb-6 lg:px-4 lg:pl-1" aria-label="All requests">
-        <div className="warm-panel pop-in mx-auto max-w-6xl rounded-[28px] border border-(--border)/60 px-4 py-6 shadow-(--shadow-float) sm:px-6">
+      {/* ===== Summary + full table (own page: /requests) ===== */}
+      {view === 'table' && (<section id="table" className="px-3 py-4 pb-24 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
+        <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] border border-(--border)/60 px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold tracking-tight">All Requests</h2>{isViewer && <ReadOnlyPill />}
             <span className="ml-auto flex gap-2">
@@ -512,6 +570,45 @@ export function Dashboard() {
                 <Keyboard size={16} aria-hidden />
               </button>
             </span>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <label className="relative min-w-[240px] flex-1">
+              <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
+              <input aria-label="Search all requests" placeholder="Search ID, customer, status…" defaultValue={query} maxLength={100}
+                className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
+                onChange={(e) => { const q = e.target.value; clearTimeout(timer.current); timer.current = setTimeout(() => setParams({ q }), 300) }} />
+              {query && (<button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
+                className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={13} /></button>)}
+            </label>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+              {STATUSES.map((s) => {
+                const active = statusFilter === s
+                return (
+                  <button key={s} type="button" aria-pressed={active} onClick={() => setParams({ status: active ? '' : s })}
+                    className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
+                    {s}{active && <X size={12} aria-hidden />}
+                  </button>
+                )
+              })}
+              {(statusFilter || query) && <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>}
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-3 gap-3" aria-label="Key performance indicators">
+            {[
+              { label: 'Deliveries today', value: counts.data?.data.completed, suffix: '' },
+              { label: 'Avg waiting (pending)', value: boardRows.filter(r=>r.status==='pending').length ? Math.round(boardRows.filter(r=>r.status==='pending').reduce((a,r)=>a+(now-Date.parse(r.createdAt))/60000,0)/boardRows.filter(r=>r.status==='pending').length) : 0, suffix: ' min' },
+              { label: 'SLA compliance', value: counts.data ? Math.max(0, Math.round(100*(1-(counts.data.data.slaBreaches/Math.max(1,counts.data.data.pending+counts.data.data.completed))))) : undefined, suffix: '%' },
+            ].map(k => (
+              <div key={k.label} className="rounded-[18px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card)">
+                <span className="block text-[11px] font-semibold tracking-wide text-(--muted) uppercase">{k.label}</span>
+                <span className="mt-1.5 block text-[28px] leading-none font-extrabold tracking-tight"><CountUp value={k.value} />{k.suffix}</span>
+                {k.suffix === '%' && (
+                  <span className="sla-track mt-3 block" role="progressbar" aria-label="SLA compliance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={k.value ?? 0}>
+                    <span className={`sla-fill block ${(k.value ?? 100) < 70 ? 'bad' : (k.value ?? 100) < 90 ? 'warn' : ''}`} style={{ width: `${k.value ?? 0}%` }} />
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {STATUSES.map((s) => (
@@ -528,6 +625,9 @@ export function Dashboard() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
               <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data.slaBreaches} /></span>
               <span className="mt-1 block text-[11px] text-(--muted)">pending over 30 min</span>
+              <span className="sla-track mt-3 block" aria-hidden>
+                <span className="sla-fill bad block" style={{ width: `${counts.data ? Math.min(100, (counts.data.data.slaBreaches / Math.max(1, counts.data.data.pending)) * 100) : 0}%` }} />
+              </span>
             </button>
           </div>
 
@@ -565,7 +665,7 @@ export function Dashboard() {
               </thead>
               <tbody>
                 {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} onClick={() => selectRequest(row.original)}
+                  <tr key={row.id} onClick={() => router.push(`/?selected=${encodeURIComponent(row.original.id)}`)} title={`Open ${row.original.id} on the board with its route`}
                     className="cursor-pointer border-b border-(--border) last:border-0 hover:bg-(--chip)/60">
                     {row.getAllCells().map((c) => (
                       <td key={c.id} className="px-4 py-3">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
@@ -587,8 +687,66 @@ export function Dashboard() {
             </button>
           </nav>
         </div>
-      </section>
+      </section>)}
 
+      {paletteOpen && (() => {
+        const q = paletteQ.toLowerCase()
+        const reqs = boardRows.filter(r=>!q||`${r.id} ${r.customerName} ${r.status}`.toLowerCase().includes(q)).slice(0,6)
+        const provs = (providers.data?.data??[]).filter(p=>!q||`${p.id} ${p.name} ${p.status} ${p.phase}`.toLowerCase().includes(q)).slice(0,4)
+        const items = [...reqs.map(r=>({kind:'request' as const, id:r.id, title:`${r.id} · ${r.customerName}`, sub:r.status, run:()=>{clearTimeout(closeTimer.current);setClosing(false);setSelectedId(r.id);setSelectedProvider(null);setDetailsOpen(true)}})),
+                       ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>{clearTimeout(closeTimer.current);setClosing(false);setSelectedProvider(p);setSelectedId(null);setDetailsOpen(true)}}))]
+        return (
+        <div className="fixed inset-0 z-[800] flex items-start justify-center bg-black/45 p-4 pt-[12vh] backdrop-blur-[2px]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
+          <div className="glass pop-in w-full max-w-lg overflow-hidden rounded-[24px] border border-white/40 shadow-(--shadow-float)" onClick={e=>e.stopPropagation()}>
+            <input autoFocus value={paletteQ} onChange={e=>{setPaletteQ(e.target.value);setPaletteIdx(0)}} placeholder="Search requests and providers…"
+              aria-label="Search requests and providers"
+              onKeyDown={e=>{
+                if(e.key==='ArrowDown'){e.preventDefault();setPaletteIdx(i=>Math.min(items.length-1,i+1))}
+                if(e.key==='ArrowUp'){e.preventDefault();setPaletteIdx(i=>Math.max(0,i-1))}
+                if(e.key==='Enter'&&items[paletteIdx]){items[paletteIdx].run();setPaletteOpen(false)}
+                if(e.key==='Escape')setPaletteOpen(false)
+              }}
+              className="w-full bg-transparent px-5 py-4 text-[15px] font-medium outline-none placeholder:text-(--muted)" />
+            <ul className="max-h-[320px] overflow-y-auto border-t border-(--border) p-2">
+              {items.length===0 && <li className="px-3 py-4 text-sm text-(--muted)">No matches.</li>}
+              {items.map((it,i)=>(
+                <li key={it.kind+it.id}>
+                  <button type="button" onMouseEnter={()=>setPaletteIdx(i)} onClick={()=>{it.run();setPaletteOpen(false)}}
+                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
+                    <span className="rounded-full bg-(--chip) px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">{it.kind}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
+                    <span className="text-xs text-(--muted) capitalize">{it.sub}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-(--border) px-5 py-2.5 text-[11px] text-(--muted)">↑↓ navigate · Enter jump · Esc close</p>
+          </div>
+        </div>) })()}
+      {tourStep !== null && (() => {
+        const steps = [
+          { title: 'The board', body: 'Pending, accepted and completed requests, live. Hover a card to preview its road route — no zoom, promise.' },
+          { title: 'The live map', body: 'Couriers move along real Cairo roads: to pickup, then to destination. Click anyone to see their shipment.' },
+          { title: 'Notifications', body: 'The bell collects new, assigned, picked-up, delivered and stale-courier events as they happen.' },
+          { title: 'Details & actions', body: 'Click a request for its timeline. Admins can assign the nearest courier or cancel; viewers watch read-only. Press Ctrl+K anytime to jump anywhere.' },
+        ]
+        const step = steps[tourStep]
+        return (
+        <div className="fixed inset-x-0 bottom-24 z-[750] flex justify-center px-4 lg:bottom-8" role="dialog" aria-label="Guided tour">
+          <div className="glass pop-in w-full max-w-md rounded-[24px] border border-white/40 p-5 shadow-(--shadow-float)">
+            <p className="text-[11px] font-bold tracking-[.16em] text-(--accent) uppercase">Tour {tourStep+1} / {steps.length}</p>
+            <h2 className="mt-1 text-lg font-extrabold tracking-tight">{step.title}</h2>
+            <p className="mt-1 text-sm leading-relaxed text-(--muted)">{step.body}</p>
+            <div className="mt-4 flex items-center gap-2">
+              <button type="button" onClick={endTour} className="rounded-full bg-(--secondary) px-4 py-2.5 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
+              <span className="ml-auto flex gap-1.5" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full transition-all ${i===tourStep?'w-6 bg-(--accent)':'w-2 bg-(--border)'}`} />))}</span>
+              <button type="button" onClick={()=> tourStep===steps.length-1 ? endTour() : setTourStep(tourStep+1)}
+                className="btn-primary rounded-full px-5 py-2.5 text-[13px] font-semibold text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                {tourStep===steps.length-1 ? 'Done' : 'Next'}
+              </button>
+            </div>
+          </div>
+        </div>) })()}
       <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] lg:bottom-5 flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
         {toasts.map((t) => (
           <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4.5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
@@ -603,7 +761,7 @@ export function Dashboard() {
           <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="rounded-full p-1.5 text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
         </div>
         <dl className="mt-4 flex flex-col gap-3 text-sm">
-          {[['Ctrl / Cmd + K', 'Focus search'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help'], ['Esc', 'Close details and panels']].map(([k, v]) => (
+          {[['Ctrl / Cmd + K', 'Command palette: search requests + providers'], ['Esc', 'Exit presentation / close panels'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help']].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-4">
               <dt><kbd className="rounded-lg bg-(--chip) px-2.5 py-1 font-mono text-xs font-semibold">{k}</kbd></dt>
               <dd className="text-(--muted)">{v}</dd>

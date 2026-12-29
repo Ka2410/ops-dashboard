@@ -1,18 +1,19 @@
 'use client'
-import { Bell, Eye, LayoutGrid, List, LogOut, Route, ShieldCheck, Users, X } from 'lucide-react'
+import { Bell, Eye, LayoutGrid, List, LogOut, ShieldCheck, Users, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLiveState, useNotifications } from '@/features/live/LiveProvider'
-import { ThemeToggle, initials } from './shared'
+import { ThemeToggle } from './shared'
+import { LogoMark, UserAvatar } from './Logo'
 import type { Role } from '@/shared/types'
 
 const NAV = [
-  { href: '/', label: 'Board', match: (p: string) => p === '/' || p.startsWith('/requests'),
+  { href: '/', label: 'Board', match: (p: string) => p === '/',
     icon: <LayoutGrid size={19} aria-hidden /> },
   { href: '/map', label: 'Providers', match: (p: string) => p === '/map',
     icon: <Users size={19} aria-hidden /> },
-  { href: '/#table', label: 'All Requests', match: () => false,
+  { href: '/requests', label: 'All Requests', match: (p: string) => p.startsWith('/requests'),
     icon: <List size={19} aria-hidden /> },
 ]
 
@@ -41,6 +42,14 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
   const live = useLiveState()
   const { items: notifications, unread, markAllRead } = useNotifications()
   const [bellOpen, setBellOpen] = useState(false)
+  const [backLive, setBackLive] = useState(false)
+  const prevLive = useRef(live)
+  useEffect(() => {
+    if (prevLive.current !== 'live' && live === 'live' && prevLive.current !== 'connecting') {
+      setBackLive(true); const t=setTimeout(()=>setBackLive(false),3000); prevLive.current=live; return ()=>clearTimeout(t)
+    }
+    prevLive.current = live
+  }, [live])
   const bellRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!bellOpen) return
@@ -66,11 +75,12 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
     <div className="warm-panel min-h-dvh">
       <nav aria-label="Main"
         className="pointer-events-none fixed bottom-3 left-1/2 z-40 flex max-w-[97vw] -translate-x-1/2 items-center gap-2.5 lg:top-4 lg:bottom-4 lg:left-4 lg:max-h-none lg:-translate-x-0 lg:flex-col lg:justify-between lg:gap-3">
-        {/* Logo alone */}
-        <div className={`${cluster} pop-in hidden lg:flex`}>
+        {/* Logo engraved directly on the background — no capsule, no button border */}
+        <div className="pop-in pointer-events-auto hidden lg:flex lg:justify-center">
           <Link href="/" aria-label="OpsBoard home" title="OpsBoard"
-            className="logo-gradient flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition duration-300 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
-            <Route size={19} strokeWidth={2.4} aria-hidden />
+            className="engraved group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-(--text) transition duration-300 hover:scale-[1.06] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+            <LogoMark size={40} engraved />
+            <Tip label="OpsBoard" />
           </Link>
         </div>
 
@@ -90,7 +100,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
 
         {/* Bell / live / theme / sign-out capsule */}
         <div className={`${cluster} pop-in`} style={{ animationDelay: '120ms' }}>
-          <div ref={bellRef} className="relative">
+          <div ref={bellRef} data-tour="bell" className="relative">
             <button type="button" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={bellOpen}
               onClick={() => { setBellOpen((v) => !v); if (!bellOpen) markAllRead() }}
               className={itemCls(bellOpen)}>
@@ -141,14 +151,11 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
           </button>
         </div>
 
-        {/* Avatar alone */}
-        <div className={`${cluster} pop-in`} style={{ animationDelay: '180ms' }}>
+        {/* Avatar alone — portrait-style, distinct per role, no capsule */}
+        <div className="pop-in pointer-events-auto flex justify-center" style={{ animationDelay: '180ms' }}>
           <span className="group relative shrink-0" title={`${displayName} — ${roleLabel}`}
             aria-label={`Signed in as ${displayName}, ${roleLabel}`}>
-            <span aria-hidden
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-orange-400 to-rose-400 text-[13px] font-bold text-white shadow-[0_6px_16px_rgba(249,115,22,.35)] ring-2 ring-white/50">
-              {initials(displayName)}
-            </span>
+            <UserAvatar role={user.role} size={46} />
             <span aria-hidden
               className={`absolute -right-1 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white ring-2 ring-(--float-solid) ${
                 user.role === 'admin' ? 'bg-(--accent)' : 'bg-amber-500'}`}>
@@ -159,6 +166,12 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
         </div>
       </nav>
 
+      {(live === 'reconnecting' || live === 'offline' || backLive) && (
+        <p role="status" className={`capsule toast-in fixed top-4 left-1/2 z-[650] flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-semibold whitespace-nowrap ${backLive ? '' : ''}`}>
+          <span className={`h-2 w-2 rounded-full ${backLive ? 'live-dot bg-emerald-400' : 'animate-pulse bg-amber-400'}`} aria-hidden />
+          {backLive ? 'Back live — data resynced' : live === 'offline' ? 'You are offline — showing last known data' : 'Reconnecting… data stays visible'}
+        </p>
+      )}
       <main className="relative z-10 min-w-0 pb-24 lg:pb-0 lg:pl-[104px]">{children}</main>
     </div>
   )

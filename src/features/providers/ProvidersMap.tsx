@@ -21,7 +21,7 @@ export function ProvidersMap() {
   })
   const requests = useQuery({
     queryKey: ['requests', 'board', '', ''],
-    queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=30&sort=createdAt&order=desc'),
+    queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=50&sort=createdAt&order=desc'),
   })
   if (q.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading providers…</p>
   if (!q.data) return (
@@ -43,7 +43,7 @@ export function ProvidersMap() {
           detailsOpen={!!liveSelected}
 />
       </div>
-      <aside className="warm-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[380px] lg:overflow-y-auto" aria-label="Providers list">
+      <aside className="glass-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[380px] lg:overflow-y-auto" aria-label="Providers list">
         <div className="px-5 pt-5 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[26px] font-extrabold tracking-tight">Providers</h1>
@@ -79,9 +79,16 @@ export function ProvidersMap() {
                   </span>
                   <ProviderBadge status={p.status} stale={stale(p)} phase={p.phase} />
                 </span>
+                <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-[rgba(185,233,134,.45)] px-2.5 py-0.5 text-[11px] font-bold text-[#3f6212]">
+                    {(requests.data?.data ?? []).filter(r=>r.status==='completed'&&r.provider?.id===p.id).length} deliveries today
+                  </span>
+                  {job
+                    ? <span className="rounded-full bg-[rgba(125,184,255,.30)] px-2.5 py-0.5 text-[11px] font-bold text-[#1d4fd0]">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>
+                    : <span className="rounded-full bg-(--chip) px-2.5 py-0.5 text-[11px] font-bold text-(--muted)">No shipment</span>}
+                </span>
                 <span className="mt-2 block text-xs text-(--muted)">
-                  Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'}
-                  {job && <> · {p.phase === 'to-pickup' ? `heading to ${job.id} pickup` : `delivering ${job.id}`}</>}
+                  Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'} · click to fly to courier
                 </span>
                 <span className="sr-only">Last update {fmtDate(p.lastLocationAt)}</span>
               </button>

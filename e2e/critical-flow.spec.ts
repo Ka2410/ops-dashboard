@@ -39,3 +39,13 @@ test('request list error state recovers via Retry', async ({ page }) => {
   await page.getByRole('button', { name: 'Retry' }).first().click()
   await expect(page.getByRole('button', { name: 'View Details' }).first()).toBeVisible()
 })
+
+test('all requests table lives on its own page and row click selects on board', async ({ page }) => {
+  await login(page, 'admin@example.com', 'Admin123!')
+  await page.getByRole('link', { name: 'All Requests' }).click()
+  await expect(page.getByRole('heading', { name: 'All Requests' })).toBeVisible()
+  await expect(page.getByLabel('Search all requests')).toBeVisible()
+  await page.locator('tbody tr').first().click()
+  await expect(page).toHaveURL(/selected=REQ-/)
+  await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
+})
