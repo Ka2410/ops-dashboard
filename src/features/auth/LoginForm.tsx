@@ -71,15 +71,15 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
   }
   return (
     <div className="warm-panel flex min-h-dvh flex-col lg:flex-row">
-      <main className="relative flex flex-1 items-center justify-center px-4 py-8 sm:py-10">
+      <main className="relative flex flex-1 items-start justify-center px-4 sm:items-center sm:py-10" style={{paddingTop:'calc(var(--safe-t) + 20px)',paddingBottom:'calc(var(--safe-b) + 24px)'}}>
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-[rgba(47,107,255,.14)] blur-3xl" />
           <div className="absolute -right-24 -bottom-32 h-96 w-96 rounded-full bg-[rgba(245,158,11,.16)] blur-3xl" />
         </div>
         <div className="relative w-full max-w-sm">
-          <div className="mb-7 flex items-center">
+          <div className="mb-5 flex items-center sm:mb-7">
             <span className="engraved"><LogoLockup size={42} engraved /></span>
-            <span className="ml-auto"><ThemeToggle className="h-10 w-10 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" /></span>
+            <span className="ml-auto"><ThemeToggle className="h-11 w-11 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" /></span>
           </div>
           <form ref={formRef} className="glass pop-in rounded-[28px] p-5 min-[400px]:p-7"
             onSubmit={(e) => { e.preventDefault(); login.mutate(new FormData(e.currentTarget)) }}>
@@ -89,7 +89,7 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
             <div className="mt-5 flex flex-col gap-2" role="group" aria-label="Demo accounts">
               {DEMO.map((d) => (
                 <button key={d.label} type="button" onClick={() => fill(d)} aria-pressed={picked === d.role}
-                  className={`flex items-center gap-3 rounded-[20px] px-4 py-2 text-left transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                  className={`flex min-h-16 items-center gap-3 rounded-[20px] px-4 py-2.5 text-left transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent) ${
                     picked === d.role
                       ? 'bg-(--card) shadow-[inset_0_0_0_2px_var(--accent),0_8px_24px_rgba(47,107,255,.16)]'
                       : 'bg-(--chip)/70 hover:bg-(--chip)'}`}>
@@ -104,28 +104,28 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
             </div>
             <label className="mt-5 block text-sm font-medium">Email
               <input name="email" type="email" required autoComplete="username" placeholder="admin@example.com"
-                className="mt-2 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
+                className="mt-2 h-[52px] w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
             <label className="mt-4 block text-sm font-medium">Password
               <input name="password" type="password" required autoComplete="current-password" placeholder="••••••••"
-                className="mt-2 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
+                className="mt-2 h-[52px] w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
             {login.error && <p role="alert" className="mt-4 rounded-[20px] bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{login.error.message}</p>}
             <button disabled={login.isPending}
-              className="btn-primary mt-6 w-full rounded-full py-3.5 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              className="btn-primary mt-6 min-h-[52px] w-full rounded-full py-3.5 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
               {login.isPending ? 'Signing in…' : 'Sign in'}
             </button>
             <p className="mt-4 text-center text-xs text-(--muted)">Tap a demo account above to fill it in.</p>
           </form>
           <p className="mt-5 text-center">
-            <Link href="/welcome" className="inline-flex items-center gap-2 text-[13px] font-semibold text-(--accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent)">
+            <Link href="/welcome" className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-(--accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent)">
               <Play size={14} aria-hidden /> Watch intro
             </Link>
             <span className="mt-2 block text-xs text-(--muted)">Synthetic demo data · no real customers</span>
           </p>
         </div>
       </main>
-      <aside className="relative hidden shrink-0 p-4 pl-0 lg:block lg:w-[52%]" aria-hidden>
+      <aside className="relative hidden shrink-0 p-4 pl-0 lg:block lg:w-[48%] xl:w-[52%]" aria-hidden>
         <div className="relative h-full overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float)">
           <MiniMap scene="login" className="h-full min-h-[560px] w-full" />
           <div className="glass absolute bottom-6 left-6 max-w-sm rounded-[20px] p-5 shadow-(--shadow-float)">

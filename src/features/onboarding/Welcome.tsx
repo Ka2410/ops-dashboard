@@ -95,23 +95,23 @@ export function Welcome() {
   }, [step])
   const last = step === SCREENS.length - 1
   return (
-    <main className="warm-panel flex min-h-dvh flex-col px-4 py-5 sm:px-8">
+    <main className="warm-panel flex min-h-dvh flex-col px-4 sm:px-6 lg:px-8" style={{paddingTop:'calc(var(--safe-t) + 16px)',paddingBottom:'calc(var(--safe-b) + 16px)'}}>
       <header className="mx-auto flex w-full max-w-6xl items-center gap-2">
         <span className="engraved"><LogoLockup size={38} engraved /></span>
         <span className="ml-auto flex items-center gap-2">
-          <ThemeToggle className="h-10 w-10 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" />
-          <button type="button" onClick={finish} className="inline-flex items-center gap-1 rounded-full bg-(--card) px-4 py-2 text-sm font-semibold shadow-(--shadow-card) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <ThemeToggle className="h-11 w-11 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" />
+          <button type="button" onClick={finish} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--card) px-4 py-2 text-sm font-semibold shadow-(--shadow-card) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
             Skip intro <X size={14} aria-hidden />
           </button>
         </span>
       </header>
 
-      <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 py-6 sm:gap-8 sm:py-10 lg:grid-cols-2" aria-label="Welcome tour">
+      <section className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-4 py-4 sm:gap-8 sm:py-10 lg:grid-cols-2 lg:content-center lg:items-center" aria-label="Welcome tour">
         <div key={step} className="slide-copy order-2 lg:order-1" aria-live="polite">
           <p className="text-xs font-bold tracking-[.18em] text-(--accent) uppercase">Step {step + 1} of {SCREENS.length}</p>
-          <h1 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl">{SCREENS[step].title}</h1>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-(--muted)">{SCREENS[step].body}</p>
-          <div className="route-progress mt-8 max-w-[240px]" role="progressbar" aria-label="Intro progress" aria-valuemin={1} aria-valuemax={SCREENS.length} aria-valuenow={step + 1}>
+          <h1 className="mt-2 text-[32px] leading-[1.08] min-[400px]:text-[34px] font-extrabold tracking-tight sm:mt-3 sm:text-5xl">{SCREENS[step].title}</h1>
+          <p className="mt-3 max-w-md text-[15px] leading-relaxed text-(--muted) sm:mt-4 sm:text-base">{SCREENS[step].body}</p>
+          <div className="route-progress mt-6 max-w-[240px] sm:mt-8" role="progressbar" aria-label="Intro progress" aria-valuemin={1} aria-valuemax={SCREENS.length} aria-valuenow={step + 1}>
             <span className="track" aria-hidden />
             <span className="fill" aria-hidden style={{ width: `calc(${(step / (SCREENS.length - 1)) * 100}% - ${(step / (SCREENS.length - 1)) * 20}px)` }} />
             {SCREENS.map((_, i) => (
@@ -122,11 +122,11 @@ export function Welcome() {
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => (last ? finish() : setStep(step + 1))}
-              className="btn-primary inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              className="btn-primary inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[15px] font-semibold text-white sm:flex-none sm:text-sm transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
               {last ? 'Get Started' : 'Next'} <ArrowRight size={16} aria-hidden />
             </button>
             {step > 0 && (
-              <button type="button" onClick={() => setStep(step - 1)} className="rounded-full bg-(--secondary) px-6 py-3.5 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Back</button>
+              <button type="button" onClick={() => setStep(step - 1)} className="min-h-[52px] rounded-full bg-(--secondary) px-6 py-3.5 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Back</button>
             )}
             <span className="text-xs text-(--muted)">Shown once — skip anytime.</span>
           </div>
@@ -134,7 +134,7 @@ export function Welcome() {
 
         <div className="relative order-1 lg:order-2">
           <div key={step} className="stage-morph glass-panel overflow-hidden rounded-[28px]">
-            <MiniMap scene={String(step) as '0' | '1' | '2'} className="h-[300px] w-full min-[480px]:h-[380px] lg:h-[440px]" />
+            <MiniMap scene={String(step) as '0' | '1' | '2'} className="h-[32dvh] min-h-[220px] w-full min-[480px]:h-[380px] lg:h-[440px]" />
           </div>
           {(
             <div aria-hidden={step !== 0} className={`glass morph-fade absolute bottom-3 left-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full py-2 pr-4 pl-2 sm:bottom-5 sm:left-5 sm:pr-5 ${step === 0 ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}>

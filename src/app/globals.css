@@ -382,3 +382,26 @@ dialog::backdrop{ background:rgba(10,12,18,.5); backdrop-filter:blur(6px); -webk
    table's own container may. Long words wrap instead of clipping. */
 html, body { overflow-x: clip; }
 img, svg, video { max-width: 100%; }
+
+/* ===== v15 mobile: Apple Maps / Uber pattern ===== */
+:root{ --tabbar-h:64px; --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px); }
+.sheet-handle{ width:44px;height:5px;border-radius:999px;background:color-mix(in srgb,var(--muted) 45%,transparent);margin:0 auto; }
+.no-scrollbar{ scrollbar-width:none; } .no-scrollbar::-webkit-scrollbar{ display:none; }
+@media (max-width:767px){
+  body{ font-size:15px; }
+  input,select,textarea{ font-size:16px !important; }
+  .leaflet-container.ops-map{ border-radius:0; }
+  .leaflet-container.ops-map .leaflet-control-attribution{ display:none; }
+  .mobile-sheet{ transition:transform .45s var(--ease-out); will-change:transform; transform:translateY(var(--sheet-y,34%)); }
+  .mobile-sheet.dragging{ transition:none; }
+  .details-enter{ animation:sheet-in .4s var(--ease-spring) both; }
+}
+
+/* ===== v15.1 non-home mobile polish ===== */
+@media (max-width:767px){
+  dialog{ width:calc(100vw - 32px); max-width:380px; }
+  .route-progress .node::after{ content:""; position:absolute; inset:-15px; border-radius:999px; }
+  .leaflet-container.ops-map .leaflet-control-attribution{ display:none; }
+  /* map stats capsule never collides with zoom column */
+  .leaflet-container.ops-map{ touch-action:pan-x pan-y; }
+}

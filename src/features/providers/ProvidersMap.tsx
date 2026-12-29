@@ -24,7 +24,7 @@ export function ProvidersMap() {
     queryKey: ['requests', 'providers-page'],
     queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=50&sort=createdAt&order=desc'),
   })
-  if (q.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading providers…</p>
+  if (q.isPending) return <p role="status" className="p-5 text-sm text-(--muted)">Loading providers…</p>
   if (!q.data) return (
     <p role="alert" className="p-6 text-sm">Could not load providers.{' '}
       <button className="font-semibold text-(--accent) hover:underline" onClick={() => q.refetch()}>Retry</button></p>
@@ -36,33 +36,39 @@ export function ProvidersMap() {
   const jobFor = (p: Provider) =>
     requests.data?.data.find((r) => r.status === 'accepted' && r.provider?.id === p.id)
   return (
-    <div className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
-      <div className="fade-in relative order-2 min-h-[480px] flex-1 md:min-h-[56dvh] lg:order-1 lg:min-h-0">
+    <div className="relative flex h-[calc(100dvh-var(--safe-t)-60px-var(--tabbar-h)-var(--safe-b))] flex-col overflow-hidden md:h-dvh md:gap-3 md:overflow-hidden md:p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
+      <div className="fade-in relative order-1 min-h-0 flex-1 md:order-2 md:min-h-0 lg:order-1">
         <RealMap providers={providers} selected={null} selectedProvider={liveSelected}
           onSelectProvider={setSelected} now={now}
           requests={requests.data?.data ?? []}
           detailsOpen={!!liveSelected}
 />
       </div>
-      <aside className="glass-panel pop-in order-1 flex max-h-[64dvh] w-full shrink-0 flex-col overflow-hidden rounded-[28px] shadow-(--shadow-float) md:max-h-[56dvh] lg:order-2 lg:max-h-none lg:w-[320px] xl:w-[384px]" aria-label="Providers list">
-        <div className="px-5 pt-5 pb-3">
+      <aside className="glass-panel sheet-in absolute inset-x-0 bottom-0 z-20 order-2 flex h-[62%] w-full shrink-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) md:relative md:inset-auto md:z-auto md:order-1 md:h-[46%] md:max-h-none md:shrink-0 md:rounded-[28px] lg:h-auto lg:order-2 lg:max-h-none lg:w-[320px] xl:w-[384px]" aria-label="Providers list">
+        <div className="shrink-0 px-4 pt-2.5 pb-3 min-[400px]:px-5 md:pt-5"><div className="sheet-handle mb-2.5 md:hidden" aria-hidden />
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[28px] leading-8 font-extrabold tracking-[-0.02em]">Providers</h1>
+            <h1 className="text-[22px] leading-7 font-extrabold tracking-[-0.02em] md:text-[28px] md:leading-8">Providers</h1>
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </div>
           <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
-          <a href="/api/reports" download className="mt-2 inline-block rounded-full bg-(--chip) px-4 py-1.5 text-xs font-bold hover:opacity-80">Export performance report (CSV)</a>
+          <a href="/api/reports" download className="mt-2 inline-flex min-h-11 items-center rounded-full bg-(--chip) px-4 text-xs font-bold hover:opacity-80 md:min-h-8">Export performance report (CSV)</a>
           <label className="relative mt-4 block">
             <span className="sr-only">Search providers</span>
             <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
               className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
           </label>
         </div>
+        {liveSelected && (
+          <div className="mx-4 mb-3 flex shrink-0 items-center gap-3 rounded-[20px] bg-(--accent)/10 px-4 py-2.5">
+            <span className="min-w-0 flex-1 truncate text-sm font-bold">{liveSelected.name}<span className="block truncate text-[11px] font-medium text-(--muted)">{liveSelected.phase} · updated {relativeTime(liveSelected.lastLocationAt, now)}</span></span>
+            <button type="button" onClick={() => setSelected(null)} aria-label="Clear selected provider" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--card) font-bold md:h-8 md:w-8">×</button>
+          </div>
+        )}
         <DailySummary />
         {providers.length === 0 && (
           <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
         )}
-        <ul className="nice-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-5">
+        <ul className="nice-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-[calc(var(--safe-b)+20px)] md:pb-5">
           {providers.map((p, i) => {
             const job = jobFor(p)
             return (

@@ -61,19 +61,19 @@ export function Details({ id }: { id: string }) {
     ['Cancelled', fmtDate(r.cancelledAt)],
   ]
   return (
-    <div className="px-3 py-4 lg:px-4 lg:pl-1">
+    <div className="px-3 py-3 pb-6 lg:px-4 lg:py-4 lg:pl-1">
       <div className="mx-auto max-w-6xl">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-(--accent) hover:underline">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-(--accent) hover:underline">
           <ArrowLeft size={16} aria-hidden /> Back to board
         </Link>
-        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <article className="warm-panel pop-in rounded-[28px] border border-(--border)/60 p-6 shadow-(--shadow-float)">
+        <div className="mt-2 flex flex-col lg:mt-4 lg:grid lg:items-start lg:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <article className="warm-panel pop-in relative z-10 order-2 -mt-7 rounded-[28px] border border-(--border)/60 p-5 shadow-(--shadow-float) min-[400px]:p-6 lg:order-1 lg:mt-0">
           <header className="flex flex-wrap items-center gap-3">
             <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request {r.id}</h1>
             <StatusBadge status={r.status} />
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </header>
-          <p className="mt-2 text-[26px] leading-tight font-extrabold tracking-tight">{r.customerName}</p>
+          <p className="mt-2 text-[24px] leading-tight font-extrabold tracking-tight break-words min-[400px]:text-[26px]">{r.customerName}</p>
           <dl className="mt-4 flex flex-col text-sm">
             {rows.map(([k, v]) => (
               <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2 last:border-0">
@@ -89,7 +89,7 @@ export function Details({ id }: { id: string }) {
             {r.provider && <AssignmentExplanation requestId={r.id} fallback={r.dispatchReason} />}
             {r.batchId && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Batched trip {r.batchId} · stop {r.batchStop}</p>}
             {r.proofCode && r.status === 'completed' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Proof of delivery code <strong>{r.proofCode}</strong></p>}
-            <a href={`/track/${r.id}`} target="_blank" rel="noreferrer" className="rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>
+            <a href={`/track/${r.id}`} target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>
           </div>
           {me.data?.data.role === 'admin' && r.status === 'pending' && (<>
             <button type="button" disabled={action.isPending}
@@ -115,7 +115,7 @@ export function Details({ id }: { id: string }) {
             </p>
           )}
         </article>
-        <div className="fade-in h-[380px] sm:h-[440px] lg:sticky lg:top-4 lg:h-[calc(100dvh-120px)]">
+        <div className="fade-in order-1 h-[300px] min-[400px]:h-[340px] sm:h-[400px] md:h-[440px] lg:order-2 lg:sticky lg:top-4 lg:h-[calc(100dvh-120px)]">
           <RealMap providers={providers.data?.data ?? []} selected={r} selectedProvider={null}
             onSelectProvider={() => {}} now={now} requests={[r]} detailsOpen />
         </div>
@@ -126,9 +126,9 @@ export function Details({ id }: { id: string }) {
           <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
           <div className="mt-5 flex gap-2">
             <button type="button" onClick={() => dialog.current?.close()}
-              className="flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+              className="min-h-12 flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
             <button type="button" disabled={cancel.isPending || r.status !== 'pending'} onClick={() => cancel.mutate()}
-              className="flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+              className="min-h-12 flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
               {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
             </button>
           </div>

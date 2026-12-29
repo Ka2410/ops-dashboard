@@ -57,14 +57,15 @@ export function Copilot({ role, open, onClose }: { role: Role; open: boolean; on
   if (!open) return null
   return (
       <>
+        <button type="button" aria-label="Close copilot" onClick={onClose} className="fixed inset-0 z-[635] bg-black/35 backdrop-blur-[2px] sm:hidden" />
         <section role="dialog" aria-label="AI Ops Copilot"
-          className="glass-panel pop-in fixed inset-x-3 bottom-40 z-[640] flex max-h-[62dvh] flex-col overflow-hidden rounded-[28px] shadow-(--shadow-float) sm:inset-x-auto sm:right-4 sm:w-[min(92vw,400px)] md:top-4 md:right-4 md:bottom-4 md:max-h-none">
-          <header className="flex items-center gap-2 px-5 pt-4 pb-2">
+          className="glass-panel sheet-in fixed inset-x-0 bottom-0 z-[640] flex h-[88dvh] max-h-[88dvh] sm:h-auto flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-h-[86dvh] sm:w-[min(92vw,400px)] sm:rounded-[28px] lg:top-4 lg:right-4 lg:bottom-4 lg:max-h-none">
+          <div className="sheet-handle mt-2.5 sm:hidden" aria-hidden /><header className="flex items-center gap-2 px-5 pt-3 pb-2 sm:pt-4">
             <Sparkles size={18} aria-hidden className="text-(--accent)" />
             <h2 className="flex-1 text-[15px] font-extrabold tracking-tight">Ops Copilot</h2>
             <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[10px] font-bold text-(--muted)">AI · live data</span>
             <button type="button" onClick={onClose} aria-label="Close copilot"
-              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip) sm:h-8 sm:w-8 focus-visible:outline-2 focus-visible:outline-(--accent)">
               <X size={16} aria-hidden />
             </button>
           </header>
@@ -87,7 +88,7 @@ export function Copilot({ role, open, onClose }: { role: Role; open: boolean; on
                   )}
                   {m.action && role === 'admin' && (
                     <button type="button" disabled={busy} onClick={() => setConfirming(m.action!)}
-                      className="mt-2 block rounded-full bg-(--card) px-3.5 py-1.5 text-xs font-bold text-(--accent) shadow-(--shadow-card) transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
+                      className="mt-2 flex min-h-11 items-center rounded-full bg-(--card) px-3.5 py-1.5 text-xs font-bold text-(--accent) shadow-(--shadow-card) transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
                       {m.action.label}
                     </button>
                   )}
@@ -102,20 +103,20 @@ export function Copilot({ role, open, onClose }: { role: Role; open: boolean; on
                 <p className="mt-0.5 text-xs text-(--muted)">This runs the real operation and is recorded in the audit log.</p>
                 <div className="mt-2.5 flex gap-2">
                   <button type="button" onClick={() => execute(confirming)}
-                    className="btn-primary flex-1 rounded-full py-2 text-xs font-bold text-white active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Yes, do it</button>
+                    className="btn-primary min-h-11 flex-1 rounded-full py-2 text-xs font-bold text-white active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Yes, do it</button>
                   <button type="button" onClick={() => setConfirming(null)}
-                    className="flex-1 rounded-full bg-(--card) py-2 text-xs font-bold active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Cancel</button>
+                    className="min-h-11 flex-1 rounded-full bg-(--card) py-2 text-xs font-bold active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Cancel</button>
                 </div>
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5 px-4 pb-2">
+          <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-2 sm:flex-wrap sm:overflow-visible">
             {CHIPS.map((c) => (
               <button key={c} type="button" disabled={busy} onClick={() => ask(c)}
-                className="rounded-full bg-(--chip) px-3 py-1.5 text-[11px] font-semibold transition hover:opacity-80 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">{c}</button>
+                className="min-h-11 shrink-0 whitespace-nowrap rounded-full bg-(--chip) px-3.5 py-1.5 text-[12px] font-semibold sm:min-h-0 sm:px-3 sm:text-[11px] transition hover:opacity-80 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">{c}</button>
             ))}
           </div>
-          <form className="flex items-center gap-2 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
+          <form className="flex shrink-0 items-center gap-2 px-4 pb-[calc(var(--safe-b)+14px)] sm:pb-4" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
             <label className="sr-only" htmlFor="copilot-input">Ask the Ops Copilot</label>
             <input id="copilot-input" value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000}
               placeholder="Ask about operations…" autoComplete="off"
@@ -160,16 +161,16 @@ export function DailySummary() {
   })
   const text = q.data?.data.answer ?? (q.isError ? 'Summary unavailable right now. Operations data above is live.' : '')
   return (
-    <div className="mx-4 mb-3 rounded-[20px] bg-(--chip)/70 px-4 py-3">
+    <div className="mx-4 mb-3 shrink-0 rounded-[20px] bg-(--chip)/70 px-4 py-3">
       <div className="flex items-center gap-2">
         <Sparkles size={14} aria-hidden className="text-(--accent)" />
         <p className="flex-1 text-xs font-extrabold tracking-tight">Daily summary{q.data?.data.ai ? ' · AI' : q.data?.data.demo ? ' · Demo' : ''}</p>
         <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}
-          className="rounded-full bg-(--card) px-3 py-1 text-[11px] font-bold transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          className="flex min-h-11 items-center rounded-full bg-(--card) px-3 py-1 text-[11px] font-bold md:min-h-7 transition hover:opacity-85 active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--accent)">
           {q.isFetching ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
-      <p className="mt-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-(--muted)" aria-live="polite">
+      <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed whitespace-pre-wrap text-(--muted) md:line-clamp-none" aria-live="polite">
         {text || 'Loading summary…'}
       </p>
     </div>

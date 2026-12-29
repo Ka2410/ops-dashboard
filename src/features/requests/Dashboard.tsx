@@ -73,6 +73,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const [paletteQ, setPaletteQ] = useState('')
   const [paletteIdx, setPaletteIdx] = useState(0)
   const [tourStep, setTourStep] = useState<number | null>(null)
+  const [sheet, setSheet] = useState<'peek'|'half'|'full'>('half')
+  const [dragY, setDragY] = useState<number | null>(null)
+  const dragStart = useRef<{y:number, base:number}|null>(null)
+  const sheetBase = sheet==='peek' ? 62 : sheet==='half' ? 34 : 6
+  const onSheetDown = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('input,button,a')) return; dragStart.current={y:e.clientY, base:sheetBase}; (e.target as HTMLElement).setPointerCapture(e.pointerId) }
+  const onSheetMove = (e: React.PointerEvent) => { if(!dragStart.current) return; const dvh=(e.clientY-dragStart.current.y)/window.innerHeight*100; setDragY(Math.min(70,Math.max(0,dragStart.current.base+dvh))) }
+  const onSheetUp = () => { if(dragY===null){ setSheet(s=>s==='peek'?'half':s==='half'?'full':'peek') } else setSheet(dragY>48?'peek':dragY>20?'half':'full'); dragStart.current=null; setDragY(null) }
   const endTour = () => { setTourStep(null); try { localStorage.setItem('opsboard-tour-done','1') } catch {} }
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined
@@ -252,10 +259,14 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   return (
     <div className="flex flex-col">
       {/* ===== Routex main screen ===== */}
-      {view === 'board' && (<section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
+      {view === 'board' && (<section className="relative flex h-[calc(100dvh-var(--safe-t)-60px-var(--tabbar-h)-var(--safe-b))] flex-col overflow-hidden md:h-dvh md:gap-3 md:overflow-hidden md:p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
         {/* Floating board card */}
-        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex max-h-[64dvh] w-full shrink-0 flex-col overflow-hidden rounded-[28px] md:max-h-[56dvh] lg:max-h-none lg:w-[320px] xl:w-[384px]">
-          <div className="px-5 pt-6 pb-3">
+        {!presenting && (<div data-tour="board" className={`glass-panel mobile-sheet absolute inset-x-0 bottom-0 z-20 flex h-[86%] w-full shrink-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) md:relative md:inset-auto md:z-10 md:h-[42%] md:max-h-none md:shrink-0 md:rounded-[28px] lg:h-auto lg:max-h-none lg:w-[320px] xl:w-[384px] ${dragY!==null?'dragging':''}`}
+          style={{ transform: undefined, ['--sheet-y' as string]: `${dragY ?? sheetBase}%` }}>
+          <div className="cursor-grab px-5 pt-2.5 pb-3 active:cursor-grabbing md:cursor-auto md:pt-6" style={{touchAction:'none'}}
+            onPointerDown={onSheetDown} onPointerMove={onSheetMove} onPointerUp={onSheetUp} role="button" aria-label="Drag to resize request board" tabIndex={0}
+            onKeyDown={(e)=>{ if(e.key==='ArrowUp') setSheet(s=>s==='peek'?'half':'full'); if(e.key==='ArrowDown') setSheet(s=>s==='full'?'half':'peek') }}>
+            <div className="sheet-handle mb-2.5 md:hidden" aria-hidden />
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request Board</h1>
               {isViewer && <ReadOnlyPill />}
@@ -276,7 +287,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   }} />
                 {query && (
                   <button type="button" aria-label="Clear search" onClick={() => { if (searchRef.current) searchRef.current.value = ''; setParams({ q: '' }) }}
-                    className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
+                    className="absolute top-1/2 right-1 flex h-11 w-11 md:h-6 md:w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
                     <X size={14} />
                   </button>
                 )}
@@ -293,14 +304,14 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                 return (
                   <button key={s} type="button" aria-pressed={active}
                     onClick={() => setParams({ status: active ? '' : s })}
-                    className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 md:min-h-8 md:px-3 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${
                       active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
                     {s}{active && <X size={12} aria-hidden />}
                   </button>
                 )
               })}
               {(statusFilter || query) ? (
-                <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>
+                <button type="button" onClick={clearFilters} className="flex min-h-11 shrink-0 items-center px-2 text-xs font-semibold text-(--accent) hover:underline md:min-h-0">Clear All</button>
               ) : (
                 <ChevronDown size={14} className="ml-0.5 text-(--muted)" aria-hidden />
               )}
@@ -407,7 +418,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
 
         )}
         {/* Map + floating details (details shrinks the map on desktop, bottom sheet on mobile) */}
-        <div className="relative flex min-h-[480px] flex-1 md:min-h-[60dvh] lg:min-h-0">
+        <div className="relative flex min-h-0 flex-1 md:min-h-0">
           <div data-tour="map" className="fade-in relative min-w-0 flex-1">
             <RealMap providers={providers.data?.data ?? []} selected={selected}
               hovered={boardRows.find((r) => r.id === hoveredId) ?? null}
@@ -420,11 +431,11 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
  />
             <button type="button" onClick={() => setPresenting(v=>!v)} aria-label={presenting?'Exit presentation mode':'Presentation mode: map full width'}
-              className="capsule absolute right-4 bottom-[152px] z-[600] flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="capsule absolute right-4 bottom-[152px] z-[600] hidden h-11 w-11 md:flex items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
               {presenting ? <PanelLeftOpen size={16} aria-hidden /> : <PanelLeftClose size={16} aria-hidden />}
             </button>
             {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-4 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
-            <div aria-live="polite" className={`capsule pointer-events-none absolute top-16 left-1/2 z-[600] flex -translate-x-1/2 sm:top-4 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
+            <div aria-live="polite" className={`capsule pointer-events-none absolute top-3 left-1/2 z-[600] flex -translate-x-1/2 md:top-4 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
               island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
               <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden />
               <span key={island ?? 'live'} className="number-breathe truncate tabular-nums">{island ?? 'Live'}</span>
@@ -432,12 +443,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           </div>
 
           <aside aria-label="Selection details"
-            className={`details-slide fixed inset-x-3 bottom-24 z-[650] max-h-[76dvh] md:inset-x-auto md:right-4 md:top-4 md:bottom-4 md:w-[360px] md:max-h-none lg:absolute lg:right-4 lg:top-4 lg:bottom-4 lg:w-[320px] xl:static xl:z-auto xl:h-full xl:max-h-none xl:shrink-0 xl:overflow-hidden ${
+            className={`details-slide fixed inset-x-0 bottom-0 z-[650] max-h-[84dvh] md:inset-x-auto md:right-4 md:top-4 md:bottom-4 md:w-[min(360px,calc(100vw-140px))] md:max-h-none lg:absolute lg:right-4 lg:top-4 lg:bottom-4 lg:w-[320px] xl:static xl:z-auto xl:h-full xl:max-h-none xl:shrink-0 xl:overflow-hidden ${
               selected || liveProvider
                 ? 'sheet-in xl:ml-4 xl:w-[348px] xl:opacity-100'
                 : 'pointer-events-none hidden xl:ml-0 xl:block xl:w-0 xl:opacity-0'
             }`}>
-            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter max-h-[76dvh] w-full overflow-y-auto rounded-[28px] p-5 md:h-full md:max-h-none xl:w-[348px] ${closing ? 'details-closing' : ''}`}>
+            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter max-h-[84dvh] w-full overflow-y-auto rounded-t-[28px] rounded-b-none p-5 pb-[calc(var(--tabbar-h)+var(--safe-b)+20px)] md:h-full md:max-h-none md:rounded-[28px] md:pb-5 xl:w-[348px] lg:w-[320px] ${closing ? 'details-closing' : ''}`}>
             {selected ? (
             <article aria-label={`Details for ${selected.id}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
@@ -606,21 +617,21 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
       </section>)}
 
       {/* ===== Summary + full table (own page: /requests) ===== */}
-      {view === 'table' && (<section id="table" className="px-3 py-4 pb-24 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
-        <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] px-4 py-6 sm:px-6">
+      {view === 'table' && (<section id="table" className="px-3 py-3 pb-4 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
+        <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">All Requests</h2>{isViewer && <ReadOnlyPill />}
+            <h2 className="text-[24px] leading-7 font-extrabold tracking-[-0.02em] sm:text-[20px] sm:leading-6">All Requests</h2>{isViewer && <ReadOnlyPill />}
             <span className="ml-auto flex gap-2">
-              <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <button type="button" onClick={exportCsv} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold md:min-h-9 transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
                 <Download size={14} aria-hidden /> Export CSV
               </button>
-              <button type="button" aria-label="Keyboard shortcuts" onClick={() => { if (!helpDialog.current?.open) helpDialog.current?.showModal() }} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--secondary) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <button type="button" aria-label="Keyboard shortcuts" onClick={() => { if (!helpDialog.current?.open) helpDialog.current?.showModal() }} className="hidden h-11 w-11 items-center justify-center rounded-full bg-(--secondary) md:inline-flex md:h-9 md:w-9 transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
                 <Keyboard size={16} aria-hidden />
               </button>
             </span>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <label className="relative min-w-[200px] flex-1">
+          <div className="mt-4 flex flex-col gap-3 sm:mt-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+            <label className="relative w-full min-w-0 flex-1 sm:min-w-[200px]">
               <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
               <input ref={tableSearchRef} aria-label="Search all requests" placeholder="Search ID, customer, status…" defaultValue={query} maxLength={100}
                 className="h-11 w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
@@ -628,12 +639,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {query && (<button type="button" aria-label="Clear search" onClick={() => { if (tableSearchRef.current) tableSearchRef.current.value = ''; setParams({ q: '' }) }}
                 className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={14} /></button>)}
             </label>
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
+            <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Filter by status">
               {STATUSES.map((s) => {
                 const active = statusFilter === s
                 return (
                   <button key={s} type="button" aria-pressed={active} onClick={() => setParams({ status: active ? '' : s })}
-                    className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 md:min-h-9 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
                     {s}{active && <X size={12} aria-hidden />}
                   </button>
                 )
@@ -641,13 +652,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {(statusFilter || query) && <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>}
             </div>
           </div>
-          <div className="mt-5 grid grid-cols-1 gap-3 min-[520px]:grid-cols-3" aria-label="Key performance indicators">
+          <div className="no-scrollbar -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 min-[520px]:mx-0 min-[520px]:grid min-[520px]:grid-cols-3 min-[520px]:overflow-visible min-[520px]:px-0" aria-label="Key performance indicators">
             {[
               { label: 'Deliveries today', value: counts.data?.data.deliveriesToday, suffix: '' },
               { label: 'Avg waiting (pending)', value: counts.data?.data.avgWaitingMinutes, suffix: ' min' },
               { label: 'SLA compliance', value: counts.data?.data.slaCompliancePct, suffix: '%' },
             ].map(k => (
-              <div key={k.label} className="rounded-[20px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card)">
+              <div key={k.label} className="w-[62%] shrink-0 snap-start rounded-[20px] min-[400px]:w-[54%] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card) min-[520px]:w-auto">
                 <span className="block text-[11px] font-semibold tracking-wide text-(--muted) uppercase">{k.label}</span>
                 <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-tight"><CountUp value={k.value} />{k.suffix}</span>
                 {k.suffix === '%' && (
@@ -658,18 +669,18 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </div>
             ))}
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="no-scrollbar -mx-4 mt-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-5">
             {STATUSES.map((s) => (
               <button key={s} type="button" onClick={() => setParams({ status: statusFilter === s ? '' : s })}
                 aria-pressed={statusFilter === s}
-                className={`rounded-[20px] border bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                className={`w-[46%] shrink-0 snap-start rounded-[20px] min-[400px]:w-[42%] border bg-(--card) p-4 text-left shadow-(--shadow-card) sm:w-auto transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
                   statusFilter === s ? 'border-(--accent)/60' : 'border-(--border)'}`}>
                 <StatusBadge status={s} />
                 <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data[s]} /></span>
               </button>
             ))}
             <button type="button" onClick={() => setParams({ status: 'pending' })} aria-pressed={statusFilter === 'pending'}
-              className="rounded-[20px] border border-red-500/30 bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="w-[46%] shrink-0 snap-start rounded-[20px] border border-red-500/30 min-[400px]:w-[42%] bg-(--card) p-4 text-left shadow-(--shadow-card) sm:w-auto transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
               <span className="inline-flex items-center gap-2 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
               <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data.slaBreaches} /></span>
               <span className="mt-1 block text-[11px] text-(--muted)">pending over 30 min</span>
@@ -687,10 +698,24 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           {list.data?.data.length === 0 && (
             <div className="mt-4 rounded-[20px] bg-(--card) p-8 text-center">
               <p className="font-medium">No matching requests.</p>
-              <button type="button" onClick={clearFilters} className="mt-2 text-sm font-semibold text-(--accent) hover:underline">Clear filters</button>
+              <button type="button" onClick={clearFilters} className="mt-2 inline-flex min-h-11 items-center px-3 text-sm font-semibold text-(--accent) hover:underline">Clear filters</button>
             </div>
           )}
-          <div className="nice-scroll mt-4 overflow-x-auto rounded-[20px] border border-(--border) bg-(--card) shadow-(--shadow-card)">
+          <ul className="mt-4 flex flex-col gap-3 md:hidden" aria-label="Requests">
+            {(list.data?.data ?? []).map((r) => (
+              <li key={r.id}>
+                <button type="button" onClick={() => router.push(`/?selected=${encodeURIComponent(r.id)}`)}
+                  className="card-lift w-full rounded-[20px] border border-(--border) bg-(--card) p-4 text-left shadow-(--shadow-card) active:scale-[.99]">
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 font-extrabold tracking-tight break-words">{r.customerName}</span><StatusBadge status={r.status} />
+                  </span>
+                  <span className="mt-1.5 block text-[13px] text-(--muted)">{r.id} · {r.provider?.name ?? 'Not assigned'}</span>
+                  <span className="mt-0.5 block text-[12px] text-(--muted)">Created {fmtDate(r.createdAt)} · Updated {fmtDate(r.updatedAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="nice-scroll mt-4 hidden overflow-x-auto rounded-[20px] border border-(--border) bg-(--card) shadow-(--shadow-card) md:block">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
                 {table.getHeaderGroups().map((g) => (
@@ -723,14 +748,14 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </tbody>
             </table>
           </div>
-          <nav className="mt-4 flex items-center gap-3" aria-label="Pagination">
+          <nav className="glass sticky bottom-[calc(var(--tabbar-h)+var(--safe-b)+8px)] z-30 mt-4 flex items-center justify-between gap-2 rounded-full p-1.5 md:static md:justify-start md:gap-3 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none" aria-label="Pagination">
             <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
-              className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
               <ChevronLeft size={16} aria-hidden /> Previous
             </button>
             <span className="text-sm text-(--muted)">Page {page} of {totalPages ?? '…'}</span>
             <button type="button" disabled={!totalPages || page >= totalPages} onClick={() => setParams({ page: String(page + 1) })}
-              className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent) md:min-h-9">
               Next <ChevronRight size={16} aria-hidden />
             </button>
           </nav>
@@ -744,8 +769,8 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         const items = [...reqs.map(r=>({kind:'request' as const, id:r.id, title:`${r.id} · ${r.customerName}`, sub:r.status, run:()=>{ if (view === 'table') { router.push(`/?selected=${encodeURIComponent(r.id)}`); return } clearTimeout(closeTimer.current);setClosing(false);setSelectedId(r.id);setSelectedProvider(null);setDetailsOpen(true)}})),
                        ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>{ if (view === 'table') { router.push('/map'); return } clearTimeout(closeTimer.current);setClosing(false);setSelectedProvider(p);setSelectedId(null);setDetailsOpen(true)}}))]
         return (
-        <div className="fixed inset-0 z-[800] flex items-start justify-center bg-black/45 p-3 pt-[10dvh] backdrop-blur-[2px] sm:p-4 sm:pt-[12vh]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
-          <div className="glass pop-in w-full max-w-lg overflow-hidden rounded-[28px] shadow-(--shadow-float)" onClick={e=>e.stopPropagation()}>
+        <div className="fixed inset-0 z-[800] flex items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-start sm:p-4 sm:pt-[12vh]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
+          <div className="glass sheet-in max-h-[86dvh] w-full max-w-lg overflow-hidden rounded-t-[28px] rounded-b-none shadow-(--shadow-float) sm:pop-in sm:rounded-[28px]" onClick={e=>e.stopPropagation()}>
             <input autoFocus value={paletteQ} onChange={e=>{setPaletteQ(e.target.value);setPaletteIdx(0)}} placeholder="Search requests and providers…"
               aria-label="Search requests and providers"
               onKeyDown={e=>{
@@ -754,13 +779,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                 if(e.key==='Enter'&&items[paletteIdx]){items[paletteIdx].run();setPaletteOpen(false)}
                 if(e.key==='Escape')setPaletteOpen(false)
               }}
-              className="w-full bg-transparent px-5 py-4 text-[15px] font-medium outline-none placeholder:text-(--muted)" />
-            <ul className="max-h-[320px] overflow-y-auto border-t border-(--border) p-2">
+              className="h-14 w-full bg-transparent px-5 py-4 text-[15px] sm:h-auto font-medium outline-none placeholder:text-(--muted)" />
+            <ul className="nice-scroll max-h-[52dvh] overflow-y-auto border-t border-(--border) p-2 pb-[calc(var(--safe-b)+8px)] sm:max-h-[320px] sm:pb-2">
               {items.length===0 && <li className="px-3 py-4 text-sm text-(--muted)">No matches.</li>}
               {items.map((it,i)=>(
                 <li key={it.kind+it.id}>
                   <button type="button" onMouseEnter={()=>setPaletteIdx(i)} onClick={()=>{it.run();setPaletteOpen(false)}}
-                    className={`flex w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left text-sm transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left text-sm sm:min-h-0 transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
                     <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">{it.kind}</span>
                     <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
                     <span className="text-xs text-(--muted) capitalize">{it.sub}</span>
@@ -768,7 +793,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                 </li>
               ))}
             </ul>
-            <p className="border-t border-(--border) px-5 py-2 text-[11px] text-(--muted)">↑↓ navigate · Enter jump · Esc close</p>
+            <p className="hidden border-t border-(--border) px-5 py-2 text-[11px] text-(--muted) sm:block">↑↓ navigate · Enter jump · Esc close</p>
           </div>
         </div>) })()}
       {tourStep !== null && (() => {
@@ -780,22 +805,22 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         ]
         const step = steps[tourStep]
         return (
-        <div className="fixed inset-x-0 bottom-24 z-[750] flex justify-center px-3 sm:px-4 md:bottom-8" role="dialog" aria-label="Guided tour">
+        <div className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+var(--safe-b)+12px)] z-[750] flex justify-center px-3 sm:px-4 md:bottom-8" role="dialog" aria-label="Guided tour">
           <div className="glass pop-in w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float)">
             <p className="text-[11px] font-bold tracking-[.16em] text-(--accent) uppercase">Tour {tourStep+1} / {steps.length}</p>
             <h2 className="mt-1 text-[20px] leading-6 font-extrabold tracking-[-0.02em]">{step.title}</h2>
             <p className="mt-1 text-sm leading-relaxed text-(--muted)">{step.body}</p>
             <div className="mt-4 flex items-center gap-2">
-              <button type="button" onClick={endTour} className="rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
+              <button type="button" onClick={endTour} className="min-h-11 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold md:min-h-9 transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
               <span className="ml-auto flex gap-2" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full transition-all ${i===tourStep?'w-6 bg-(--accent)':'w-2 bg-(--border)'}`} />))}</span>
               <button type="button" onClick={()=> tourStep===steps.length-1 ? endTour() : setTourStep(tourStep+1)}
-                className="btn-primary rounded-full px-5 py-2 text-[13px] font-semibold text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                className="btn-primary min-h-11 rounded-full px-5 py-2 text-[13px] font-semibold md:min-h-9 text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
                 {tourStep===steps.length-1 ? 'Done' : 'Next'}
               </button>
             </div>
           </div>
         </div>) })()}
-      <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] flex w-max max-w-[94vw] -translate-x-1/2 flex-col items-center gap-2 md:bottom-5" role="status" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-[calc(var(--tabbar-h)+var(--safe-b)+12px)] left-1/2 z-[700] flex w-max max-w-[94vw] -translate-x-1/2 flex-col items-center gap-2 md:bottom-5" role="status" aria-live="polite">
         {toasts.map((t) => (
           <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${t.ok ? 'bg-emerald-400' : 'bg-white'}`} aria-hidden />{t.text}
@@ -806,7 +831,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         className="m-auto w-[min(92vw,380px)] rounded-[28px] bg-(--card) p-6 text-(--text) shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Keyboard shortcuts</h2>
-          <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="rounded-full p-2 text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
+          <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="flex h-11 w-11 items-center justify-center rounded-full text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent) md:h-9 md:w-9"><X size={16} /></button>
         </div>
         <dl className="mt-4 flex flex-col gap-3 text-sm">
           {[['Ctrl / Cmd + K', 'Command palette: search requests + providers'], ['Esc', 'Exit presentation / close panels'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help']].map(([k, v]) => (
@@ -823,10 +848,10 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
         <div className="mt-5 flex gap-2">
           <button type="button" onClick={() => dialog.current?.close()}
-            className="flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+            className="min-h-12 flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
           <button type="button" disabled={cancel.isPending || selected?.status !== 'pending'}
             onClick={() => selected && cancel.mutate(selected.id)}
-            className="flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+            className="min-h-12 flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
             {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
           </button>
         </div>

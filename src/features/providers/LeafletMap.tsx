@@ -425,7 +425,7 @@ export default function LeafletMap(props: MapProps) {
         aria-label="Live provider map of Cairo. Provider details are also available in the list and cards." />
 
       {!selected && !selectedProvider && providers.length > 0 && (
-        <div className="capsule pop-in pointer-events-none absolute top-4 left-4 z-[500] flex max-w-[calc(100%-32px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-full px-3 py-2 text-[11.5px] font-semibold sm:gap-4 sm:px-4 sm:text-[12px]"
+        <div className="capsule pop-in pointer-events-none absolute top-3 left-3 z-[500] md:top-4 md:left-4 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-full px-3 py-2 text-[11.5px] font-semibold sm:gap-4 sm:px-4 sm:text-[12px]"
           aria-label={`${available} providers available, ${busy} busy, ${pending} pending requests`}>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />{available} available</span>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />{busy} busy</span>
@@ -440,7 +440,7 @@ export default function LeafletMap(props: MapProps) {
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
       </div>
 
-      <div className="absolute right-4 bottom-10 z-[500] flex flex-col items-center gap-3">
+      <div className="absolute top-16 right-3 z-[500] md:top-auto md:right-4 md:bottom-10 flex flex-col items-center gap-3">
         <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}
           className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Plus size={20} aria-hidden /></button>

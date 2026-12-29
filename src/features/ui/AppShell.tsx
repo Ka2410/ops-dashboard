@@ -83,7 +83,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
   return (
     <div className="warm-panel min-h-dvh">
       <nav aria-label="Main"
-        className="pointer-events-none fixed bottom-3 left-1/2 z-40 flex max-w-[98vw] -translate-x-1/2 items-center gap-1.5 min-[400px]:gap-2 md:top-4 md:bottom-4 md:left-3 md:max-h-none md:-translate-x-0 md:flex-col md:justify-between md:gap-3 xl:left-4">
+        className="pointer-events-none fixed bottom-3 left-1/2 z-40 hidden md:flex max-w-[98vw] -translate-x-1/2 items-center gap-1.5 min-[400px]:gap-2 md:top-4 md:bottom-4 md:left-3 md:max-h-none md:-translate-x-0 md:flex-col md:justify-between md:gap-3 xl:left-4">
         {/* Logo engraved directly on the background — no capsule, no button border */}
         <div className="pop-in pointer-events-auto hidden md:flex md:justify-center">
           <Link href="/" aria-label="OpsBoard home" title="OpsBoard"
@@ -196,13 +196,67 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
       </nav>
 
       {(live === 'reconnecting' || live === 'offline' || backLive) && (
-        <p role="status" className="capsule toast-in fixed top-4 left-1/2 z-[650] flex max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-center text-[12.5px] font-semibold sm:px-5 sm:text-[13px]">
+        <p role="status" className="capsule toast-in fixed top-[calc(var(--safe-t)+68px)] left-1/2 md:top-4 z-[650] flex max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-center text-[12.5px] font-semibold sm:px-5 sm:text-[13px]">
           <span className={`h-2 w-2 rounded-full ${backLive ? 'live-dot bg-emerald-400' : 'animate-pulse bg-amber-400'}`} aria-hidden />
           {backLive ? 'Back live — data resynced' : live === 'offline' ? 'You are offline — showing last known data' : 'Reconnecting… data stays visible'}
         </p>
       )}
       <Copilot role={user.role} open={copilotOpen} onClose={() => setCopilotOpen(false)} />
-      <main className="relative z-10 min-w-0 pb-24 md:pb-0 md:pl-[92px] xl:pl-[104px]">{children}</main>
+      {/* Mobile: top app bar (logo · live · bell · avatar) */}
+      <header className="glass-panel fixed inset-x-0 top-0 z-40 flex items-center gap-1 px-3 min-[400px]:gap-2 min-[400px]:px-4 md:hidden" style={{paddingTop:'calc(var(--safe-t) + 8px)',paddingBottom:8}}>
+        <Link href="/" aria-label="OpsBoard home" className="flex min-h-11 items-center gap-2 font-extrabold tracking-tight"><LogoMark size={32} engraved /><span className="hidden min-[360px]:inline">OpsBoard</span></Link>
+        <span className="ml-auto flex items-center gap-1.5 rounded-full bg-(--chip) px-3 py-1.5 text-[11px] font-bold" role="status" aria-label={`Live connection ${live}`}>
+          <span className="live-dot h-2 w-2 rounded-full" style={{background:liveColor}} aria-hidden />{live==='live'?'Live':live}
+        </span>
+        <button type="button" aria-label={unread?`Notifications, ${unread} unread`:'Notifications'} aria-expanded={bellOpen}
+          onClick={()=>{setBellOpen(v=>!v); if(!bellOpen) markAllRead()}}
+          className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <Bell size={20} aria-hidden />
+          {unread>0 && <span className="absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white" aria-hidden>{unread}</span>}
+        </button>
+        <button type="button" onClick={()=>setUserOpen(v=>!v)} aria-expanded={userOpen} aria-label={`Account: ${displayName}, ${roleLabel}`}
+          className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <UserAvatar role={user.role} size={36} />
+        </button>
+      </header>
+      {bellOpen && (<>
+        <button type="button" aria-label="Close notifications" onClick={()=>setBellOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
+        <div role="dialog" aria-label="Notifications" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] max-h-[80dvh] overflow-y-auto rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
+          <div className="sheet-handle mb-3" aria-hidden />
+          <div className="flex items-center justify-between"><h2 className="text-[18px] font-extrabold">Notifications</h2>
+          <button type="button" aria-label="Close notifications" onClick={()=>setBellOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip)"><X size={18}/></button></div>
+          {notifications.length===0 ? <p className="mt-3 text-sm text-(--muted)">No live events yet.</p> :
+          <ul className="mt-2 flex flex-col">{notifications.map(n=>(
+            <li key={n.id} className="flex items-start gap-3 border-b border-(--border) py-3 text-sm last:border-0">
+              <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{background:{new:'#f5b301',completed:'#22a06b',cancelled:'#e5484d',assigned:'#2f6bff','picked-up':'#7c5cff',stale:'#9aa0aa',recovered:'#22a06b',anomaly:'#e5484d'}[n.kind]}} />
+              <span className="min-w-0 flex-1 font-medium">{n.text}<span className="block text-[11px] font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span></span>
+            </li>))}</ul>}
+        </div></>)}
+      {userOpen && (<>
+        <button type="button" aria-label="Close account" onClick={()=>setUserOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
+        <div role="dialog" aria-label="Account" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
+          <div className="sheet-handle mb-4" aria-hidden />
+          <p className="text-[18px] font-extrabold">{displayName}</p>
+          <p className="text-sm text-(--muted)">{roleLabel} · {user.email}</p>
+          <div className="mt-4 flex min-h-12 items-center justify-between rounded-full bg-(--chip)/70 py-1 pr-1 pl-4 text-sm font-semibold">Theme<ThemeToggle className="h-11 w-11 rounded-full bg-(--card) text-(--muted)" /></div>
+          <button type="button" onClick={signOut} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-(--secondary) text-sm font-semibold active:scale-[.98]"><LogOut size={16} aria-hidden /> Sign out</button>
+        </div></>)}
+      {/* Mobile: bottom tab bar */}
+      <nav aria-label="Main" className="glass-panel fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-1 md:hidden" style={{paddingBottom:'var(--safe-b)'}}>
+        {NAV.filter(i=>i.href!=='/audit'||user.role==='admin').map(item=>{
+          const active=item.match(pathname)
+          return <Link key={item.label} href={item.href} aria-current={active?'page':undefined}
+            className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10.5px] font-bold ${active?'text-(--accent)':'text-(--muted)'}`}>
+            {item.icon}<span>{item.label==='All Requests'?'Requests':item.label==='Audit Log'?'Audit':item.label}</span>
+            <span aria-hidden className={`h-1 w-1 rounded-full ${active?'bg-(--accent)':'bg-transparent'}`} />
+          </Link>})}
+        <button type="button" onClick={()=>setCopilotOpen(v=>!v)} aria-expanded={copilotOpen} aria-label="AI Ops Copilot"
+          className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10.5px] font-bold ${copilotOpen?'text-(--accent)':'text-(--muted)'}`}>
+          <Sparkles size={20} aria-hidden /><span>AI</span>
+          <span aria-hidden className={`h-1 w-1 rounded-full ${copilotOpen?'bg-(--accent)':'bg-transparent'}`} />
+        </button>
+      </nav>
+      <main className="relative z-10 min-w-0 pt-[calc(var(--safe-t)+60px)] pb-[calc(var(--tabbar-h)+var(--safe-b))] md:pt-0 md:pb-0 md:pl-[92px] xl:pl-[104px]">{children}</main>
     </div>
   )
 }
