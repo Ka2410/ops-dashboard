@@ -1,34 +1,116 @@
 import 'server-only'
-import type { Provider, RequestStatus, ServiceRequest } from '@/shared/types'
+import type { Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
 
 type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider> }
 const NAMES = ['Omar', 'Mona', 'Youssef', 'Salma', 'Karim', 'Nour', 'Hana', 'Tarek', 'Laila', 'Adel']
-const at = (i: number) => ({ lat: 30.02 + (i % 7) * 0.01, lng: 31.2 + (i % 5) * 0.012 })
+
+// Deterministic 6x6 grid spread across Cairo (lat ~30.00-30.11, lng
+// ~31.20-31.32) with jitter, so requests/providers are distributed over the
+// whole map instead of clustering. Permuted so neighbours in time are far apart.
+function scatter(seed: number): Coords {
+  const frac = (n: number) => n - Math.floor(n)
+  const cell = (seed * 11) % 36
+  const row = Math.floor(cell / 6)
+  const col = cell % 6
+  return {
+    lat: 30.008 + row * 0.019 + (frac(Math.sin(seed * 127.1) * 43758.5453) - 0.5) * 0.009,
+    lng: 31.202 + col * 0.022 + (frac(Math.sin(seed * 311.7) * 12543.1234) - 0.5) * 0.010,
+  }
+}
+const clampLat = (v: number) => Math.min(30.125, Math.max(29.985, v))
+const clampLng = (v: number) => Math.min(31.33, Math.max(31.185, v))
+
+// Newest-first status sequence: statuses interleave by request time instead of
+// grouping. Recent work is mostly pending/accepted; older work is mostly
+// completed/cancelled, still mixed. Counts: 12 pending, 8 accepted,
+// 10 completed, 6 cancelled (36 total). The oldest request stays pending
+// (one long-waiting job), so REQ-1001 remains cancellable.
+const NEWEST_FIRST: RequestStatus[] = [
+  'pending', 'accepted', 'pending', 'completed', 'pending', 'accepted',
+  'pending', 'cancelled', 'pending', 'accepted', 'completed', 'pending',
+  'accepted', 'pending', 'completed', 'cancelled', 'accepted', 'pending',
+  'completed', 'accepted', 'cancelled', 'completed', 'pending', 'completed',
+  'completed', 'cancelled', 'pending', 'completed', 'accepted', 'cancelled',
+  'completed', 'pending', 'completed', 'cancelled', 'accepted', 'pending',
+]
 
 function seed(): Store {
   const now = Date.now()
   const iso = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString()
+
   const providers: Provider[] = NAMES.map((name, i) => ({
-    id: `PRV-${i + 1}`, name: `${name} Transport`, status: i < 8 ? 'busy' : 'available',
-    location: at(i), lastLocationAt: iso(0), version: 1,
+    id: `PRV-${i + 1}`,
+    name: `${name} Transport`,
+    // 8 busy (one accepted job each), 2 available; PRV-10 goes stale (simulator skips it)
+    status: i < 8 ? 'busy' : 'available',
+    location: scatter(i + 3),
+    lastLocationAt: iso(0),
+    version: 1,
   }))
-  const statuses: RequestStatus[] = ([['pending', 12], ['accepted', 8], ['completed', 10], ['cancelled', 6]] as const)
-    .flatMap(([status, count]) => Array<RequestStatus>(count).fill(status))
-  const requests: ServiceRequest[] = statuses.map((status, i) => {
-    // accepted requests occupy PRV-1..8, one each
-    const p = status === 'accepted' ? providers[i - 12] : status === 'completed' ? providers[i % 10] : null
-    const created = 600 - i * 10
-    const changed = iso(created - 5)
+
+  // Irregular gaps so created times feel natural: newest ~4 min ago, oldest ~10h ago.
+  const minutesAgo: number[] = []
+  let cursor = 4
+  for (let i = 0; i < NEWEST_FIRST.length; i++) {
+    minutesAgo.push(cursor)
+    cursor += 9 + ((i * 7) % 13)
+  }
+
+  let acceptedIdx = 0
+  const newestFirst = NEWEST_FIRST.map((status, i) => {
+    const createdAgo = minutesAgo[i]
+    const pickup = scatter(i + 21)
+    // Destination 2.5-5 km away in a rotating direction, so road routes vary.
+    const angle = ((i * 137) % 360) * (Math.PI / 180)
+    const dist = 0.026 + (i % 4) * 0.007
+    const destination = {
+      lat: clampLat(pickup.lat + Math.cos(angle) * dist),
+      lng: clampLng(pickup.lng + (Math.sin(angle) * dist) / 0.866),
+    }
+    // accepted jobs occupy PRV-1..8, one each; completed keep their provider
+    const provider =
+      status === 'accepted' ? providers[acceptedIdx++]
+      : status === 'completed' ? providers[i % 10]
+      : null
+    const acceptedAgo = Math.max(2, createdAgo - 5)
+    const finishedAgo = Math.max(1, createdAgo - (status === 'completed' ? 42 : 18))
     return {
-      id: `REQ-${1001 + i}`, customerName: `${NAMES[(i * 3) % 10]} ${NAMES[(i + 4) % 10]}`,
-      provider: p ? { id: p.id, name: p.name } : null, status,
-      pickup: at(i), destination: at(i + 3), createdAt: iso(created),
-      updatedAt: status === 'pending' ? iso(created) : changed,
-      acceptedAt: status === 'accepted' || status === 'completed' ? changed : null,
-      completedAt: status === 'completed' ? changed : null,
-      cancelledAt: status === 'cancelled' ? changed : null, version: 1,
+      customerName: `${NAMES[(i * 3) % 10]} ${NAMES[(i + 4) % 10]}`,
+      provider: provider ? { id: provider.id, name: provider.name } : null,
+      status, pickup, destination,
+      createdAt: iso(createdAgo),
+      updatedAt: iso(status === 'pending' ? createdAgo : status === 'accepted' ? acceptedAgo : finishedAgo),
+      acceptedAt: status === 'accepted' || status === 'completed' ? iso(acceptedAgo) : null,
+      completedAt: status === 'completed' ? iso(finishedAgo) : null,
+      cancelledAt: status === 'cancelled' ? iso(finishedAgo) : null,
+      version: 1,
     }
   })
+
+  // Chronological IDs: REQ-1001 is the oldest, REQ-1036 the newest.
+  // Default board/table sort is createdAt desc, so the first screen is the
+  // natural mixed recent sequence above.
+  const requests: ServiceRequest[] = newestFirst
+    .slice()
+    .reverse()
+    .map((r, i) => ({ id: `REQ-${1001 + i}`, ...r }))
+
+  // Busy providers start partway along their accepted job (pickup -> destination)
+  // at varied progress; the two available providers sit spread out (PRV-10 stale).
+  const progress = [0.35, 0.55, 0.25, 0.65, 0.45, 0.75, 0.3, 0.6]
+  let busyIdx = 0
+  for (const r of requests) {
+    if (r.status !== 'accepted' || !r.provider) continue
+    const p = providers.find((x) => x.id === r.provider!.id)!
+    const t = progress[busyIdx++ % progress.length]
+    p.location = {
+      lat: r.pickup.lat + (r.destination.lat - r.pickup.lat) * t,
+      lng: r.pickup.lng + (r.destination.lng - r.pickup.lng) * t,
+    }
+  }
+  providers[8].location = scatter(41)
+  providers[9].location = scatter(47)
+
   return {
     epoch: crypto.randomUUID(),
     requests: new Map(requests.map((r) => [r.id, r])),

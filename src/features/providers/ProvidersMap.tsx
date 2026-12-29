@@ -1,16 +1,17 @@
 'use client'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { mergeList } from '@/features/live/merge'
+import { ProviderAvatar, ProviderBadge, ReadOnlyPill, coords, fmtDate, relativeTime, useNow } from '@/features/ui/shared'
 import { api } from '@/lib/api'
-import type { Provider } from '@/shared/types'
-
-const x = (lng: number) => ((lng - 31.18) / 0.09) * 100
-const y = (lat: number) => ((30.11 - lat) / 0.11) * 100
+import type { Provider, Role, ServiceRequest } from '@/shared/types'
+import { RealMap } from './RealMap'
 
 export function ProvidersMap() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const now = useNow(1000)
+  const [selected, setSelected] = useState<Provider | null>(null)
+  const [search, setSearch] = useState('')
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
   const q = useQuery({
     queryKey: ['providers'],
     queryFn: () => api<{ data: Provider[] }>('/api/providers'),
@@ -18,28 +19,72 @@ export function ProvidersMap() {
       data: mergeList((old as { data: Provider[] } | undefined)?.data, (next as { data: Provider[] }).data),
     }),
   })
-  if (q.isPending) return <p role="status">Loading…</p>
-  if (!q.data) return <p role="alert">Could not load providers. <button className="underline" onClick={() => q.refetch()}>Retry</button></p>
-  if (!q.data.data.length) return <p>No providers.</p>
+  const requests = useQuery({
+    queryKey: ['requests', 'board', '', ''],
+    queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=30&sort=createdAt&order=desc'),
+  })
+  if (q.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading providers…</p>
+  if (!q.data) return (
+    <p role="alert" className="p-6 text-sm">Could not load providers.{' '}
+      <button className="font-semibold text-(--accent) hover:underline" onClick={() => q.refetch()}>Retry</button></p>
+  )
+  if (!q.data.data.length) return <p className="p-6 text-sm">No providers.</p>
+  const providers = q.data.data.filter((p) => !search || `${p.name} ${p.id} ${p.status}`.toLowerCase().includes(search.toLowerCase()))
+  const liveSelected = selected ? q.data.data.find((p) => p.id === selected.id) ?? selected : null
   const stale = (p: Provider) => now - Date.parse(p.lastLocationAt) > 15_000
+  const jobFor = (p: Provider) =>
+    requests.data?.data.find((r) => r.status === 'accepted' && r.provider?.id === p.id)
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <svg viewBox="-5 -5 110 110" role="img" aria-label="Provider positions; details are in the list" className="w-full rounded border">
-        {q.data.data.map((p) => (
-          <g key={p.id} transform={`translate(${x(p.location.lng)} ${y(p.location.lat)})`} opacity={stale(p) ? 0.4 : 1}>
-            <circle r="2" className={p.status === 'busy' ? 'fill-orange-500' : 'fill-green-600'} />
-            <text y="-3" textAnchor="middle" fontSize="3" className="fill-current">{p.id}</text>
-          </g>
-        ))}
-      </svg>
-      <ul className="text-sm">
-        {q.data.data.map((p) => (
-          <li key={p.id} className="border-b py-1">
-            <strong>{p.id}</strong> {p.name}: {p.status}, updated {new Date(p.lastLocationAt).toLocaleTimeString('en-GB')}
-            {stale(p) && <span className="ml-2 rounded border px-1">Stale location</span>}
-          </li>
-        ))}
-      </ul>
+    <div className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
+      <div className="fade-in relative min-h-[520px] flex-1 lg:min-h-0">
+        <RealMap providers={providers} selected={null} selectedProvider={liveSelected}
+          onSelectProvider={setSelected} now={now}
+          requests={requests.data?.data ?? []}
+          detailsOpen={!!liveSelected}
+          search={search} onSearch={setSearch} searchLabel="Search providers on map" />
+      </div>
+      <aside className="warm-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[380px] lg:overflow-y-auto" aria-label="Providers list">
+        <div className="px-5 pt-5 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[26px] font-extrabold tracking-tight">Tracking</h1>
+            {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
+          </div>
+          <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
+        </div>
+        {providers.length === 0 && (
+          <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
+        )}
+        <ul className="flex flex-col gap-3 px-4 pb-5">
+          {providers.map((p, i) => {
+            const job = jobFor(p)
+            return (
+            <li key={p.id}>
+              <button type="button" onClick={() => setSelected(p)} aria-pressed={liveSelected?.id === p.id}
+                style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
+                className={`card-lift rise-in relative w-full overflow-hidden rounded-[20px] border bg-(--card) p-4 text-left shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                  liveSelected?.id === p.id ? 'border-(--accent)/60 ring-2 ring-(--accent)/15' : 'border-(--border)'}`}>
+                {liveSelected?.id === p.id && <span className="absolute inset-y-2 left-0 w-[5px] rounded-r-full bg-(--accent)" aria-hidden />}
+                <span className="flex items-center gap-3">
+                  <span className={stale(p) ? 'opacity-50 grayscale' : ''}>
+                    <ProviderAvatar id={p.id} name={p.name} size={42} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{p.name}</span>
+                    <span className="block text-xs text-(--muted)">{p.id} · {coords(p.location)}</span>
+                  </span>
+                  <ProviderBadge status={p.status} stale={stale(p)} />
+                </span>
+                <span className="mt-2 block text-xs text-(--muted)">
+                  Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'}
+                  {job && <> · heading to {job.id} destination</>}
+                </span>
+                <span className="sr-only">Last update {fmtDate(p.lastLocationAt)}</span>
+              </button>
+            </li>
+            )
+          })}
+        </ul>
+      </aside>
     </div>
   )
 }

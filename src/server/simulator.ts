@@ -29,27 +29,50 @@ function saveRequest(r: ServiceRequest, changes: Partial<ServiceRequest>) {
 export function tick() {
   const now = new Date().toISOString()
   sim.ticks++
+  const all = [...store().requests.values()]
+  const acceptedByProvider = new Map(
+    all.filter((r) => r.status === 'accepted' && r.provider).map((r) => [r.provider!.id, r]),
+  )
+
   for (const p of store().providers.values()) {
     if (p.id === 'PRV-10') continue // stays silent to demonstrate a stale location
-    saveProvider(p, { lastLocationAt: now, location: {
-      lat: clamp(p.location.lat + (random() - 0.5) * 0.004, 30.01, 30.1),
-      lng: clamp(p.location.lng + (random() - 0.5) * 0.004, 31.19, 31.26),
-    } })
+    const job = acceptedByProvider.get(p.id)
+    if (p.status === 'busy' && job) {
+      // Drive toward the job destination (~200 m per tick). The client snaps
+      // this progress onto the OSRM road geometry, so the marker follows roads.
+      const dLat = job.destination.lat - p.location.lat
+      const dLng = job.destination.lng - p.location.lng
+      const dist = Math.hypot(dLat, dLng * 0.866)
+      const step = 0.0018
+      if (dist <= step) {
+        saveRequest(job, { status: 'completed', completedAt: now })
+        saveProvider(p, { status: 'available', lastLocationAt: now, location: { ...job.destination } })
+      } else {
+        const t = step / dist
+        saveProvider(p, {
+          lastLocationAt: now,
+          location: { lat: p.location.lat + dLat * t, lng: p.location.lng + dLng * t },
+        })
+      }
+    } else {
+      // Available providers drift slightly around their area.
+      saveProvider(p, { lastLocationAt: now, location: {
+        lat: clamp(p.location.lat + (random() - 0.5) * 0.0008, 29.985, 30.125),
+        lng: clamp(p.location.lng + (random() - 0.5) * 0.0008, 31.185, 31.33),
+      } })
+    }
   }
+
   if (sim.ticks % 3) return
-  const all = [...store().requests.values()]
+  const requests = [...store().requests.values()]
   const providers = [...store().providers.values()]
-  const pending = all.filter((r) => r.status === 'pending')
-  const free = providers.find((p) => p.status === 'available')
+  const pending = requests.filter((r) => r.status === 'pending')
+  const free = providers.find((p) => p.status === 'available' && p.id !== 'PRV-10')
+  // Assign the oldest pending job to a free provider, always keeping a
+  // pending queue visible for the board/cancel demo.
   if (free && pending.length > 5) {
     saveRequest(pending[0], { status: 'accepted', acceptedAt: now, provider: { id: free.id, name: free.name } })
     saveProvider(free, { status: 'busy' })
-  } else {
-    const job = all.find((r) => r.status === 'accepted')
-    if (!job) return
-    saveRequest(job, { status: 'completed', completedAt: now })
-    const p = providers.find((x) => x.id === job.provider?.id)
-    if (p) saveProvider(p, { status: 'available' })
   }
 }
 

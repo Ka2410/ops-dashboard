@@ -1,15 +1,26 @@
 'use client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { useRef } from 'react'
-import { pickNewer } from '@/features/live/merge'
+import { mergeList, pickNewer } from '@/features/live/merge'
+import { RealMap } from '@/features/providers/RealMap'
+import { ReadOnlyPill, StatusBadge, coords, distanceKm, fmtDate, useNow } from '@/features/ui/shared'
 import { api, ApiError } from '@/lib/api'
-import type { Role, ServiceRequest } from '@/shared/types'
+import type { Provider, Role, ServiceRequest } from '@/shared/types'
 
 export function Details({ id }: { id: string }) {
   const client = useQueryClient()
   const dialog = useRef<HTMLDialogElement>(null)
+  const now = useNow(15000)
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
+  const providers = useQuery({
+    queryKey: ['providers'],
+    queryFn: () => api<{ data: Provider[] }>('/api/providers'),
+    structuralSharing: (old, next) => ({
+      data: mergeList((old as { data: Provider[] } | undefined)?.data, (next as { data: Provider[] }).data),
+    }),
+  })
   const request = useQuery({ queryKey: ['requests', 'detail', id], queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${id}`),
     structuralSharing: (old, next) => {
       const a = old as { data: ServiceRequest } | undefined, b = next as { data: ServiceRequest }
@@ -20,42 +31,81 @@ export function Details({ id }: { id: string }) {
     // refresh after failure too: a 409 means our copy is stale
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
   })
-  if (request.isPending) return <p role="status">Loading…</p>
+  if (request.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading…</p>
   if (!request.data) return (
-    <p role="alert">
+    <p role="alert" className="p-6 text-sm">
       {request.error instanceof ApiError && request.error.status === 404 ? 'Request not found.' : 'Could not load the request.'}{' '}
-      <button className="underline" onClick={() => request.refetch()}>Retry</button> <Link className="underline" href="/">Back</Link>
+      <button className="font-semibold text-(--accent) hover:underline" onClick={() => request.refetch()}>Retry</button>{' '}
+      <Link className="font-semibold text-(--accent) hover:underline" href="/">Back</Link>
     </p>
   )
   const r = request.data.data
-  const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-GB') : '—')
-  const rows = {
-    Customer: r.customerName, Status: r.status, Provider: r.provider?.name ?? '—',
-    Pickup: `${r.pickup.lat.toFixed(4)}, ${r.pickup.lng.toFixed(4)}`,
-    Destination: `${r.destination.lat.toFixed(4)}, ${r.destination.lng.toFixed(4)}`,
-    Created: when(r.createdAt), Updated: when(r.updatedAt), Accepted: when(r.acceptedAt),
-    Completed: when(r.completedAt), Cancelled: when(r.cancelledAt),
-  }
+  const rows: [string, string][] = [
+    ['Pickup', `${fmtDate(r.createdAt)} · ${coords(r.pickup)}`],
+    ['Destination', `${fmtDate(r.updatedAt)} · ${coords(r.destination)}`],
+    ['Distance', `${distanceKm(r.pickup, r.destination)} km`],
+    ['Customer', r.customerName],
+    ['Provider', r.provider?.name ?? 'Not assigned yet'],
+    ['Created', fmtDate(r.createdAt)],
+    ['Updated', fmtDate(r.updatedAt)],
+    ['Accepted', fmtDate(r.acceptedAt)],
+    ['Completed', fmtDate(r.completedAt)],
+    ['Cancelled', fmtDate(r.cancelledAt)],
+  ]
   return (
-    <div className="flex flex-col items-start gap-4">
-      <Link className="underline" href="/">Back</Link>
-      <h1 className="text-xl font-semibold">{r.id}</h1>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
-        {Object.entries(rows).map(([k, v]) => <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd>{v}</dd></div>)}
-      </dl>
-      {cancel.error && <p role="alert" className="text-red-600">{cancel.error.message}</p>}
-      {me.data?.data.role === 'admin' && r.status === 'pending' && (
-        <button className="rounded bg-red-600 p-2 text-white" onClick={() => { cancel.reset(); dialog.current?.showModal() }}>Cancel request</button>
-      )}
-      <dialog ref={dialog} aria-label="Confirm cancellation" className="m-auto rounded border p-4">
-        <p>Cancel {r.id}? This cannot be undone.</p>
-        <div className="mt-4 flex justify-end gap-3">
-          <button onClick={() => dialog.current?.close()}>Keep request</button>
-          <button className="rounded bg-red-600 p-2 text-white disabled:opacity-50" disabled={cancel.isPending || r.status !== 'pending'} onClick={() => cancel.mutate()}>
-            {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
-          </button>
+    <div className="px-3 py-4 lg:px-4 lg:pl-1">
+      <div className="mx-auto max-w-6xl">
+        <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-(--accent) hover:underline">
+          <ArrowLeft size={15} aria-hidden /> Back to board
+        </Link>
+        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <article className="warm-panel pop-in rounded-[28px] border border-(--border)/60 p-6 shadow-(--shadow-float)">
+          <header className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-bold tracking-tight">Request {r.id}</h1>
+            <StatusBadge status={r.status} />
+            {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
+          </header>
+          <p className="mt-2 text-[26px] leading-tight font-extrabold tracking-tight">{r.customerName}</p>
+          <dl className="mt-4 flex flex-col text-sm">
+            {rows.map(([k, v]) => (
+              <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2.5 last:border-0">
+                <dt className="text-[11px] text-(--muted)">{k}</dt>
+                <dd className="text-right font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {cancel.error && <p role="alert" className="mt-3 text-sm text-red-600">{cancel.error.message}</p>}
+          {me.data?.data.role === 'admin' && r.status === 'pending' && (
+            <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
+              className="btn-primary mt-5 w-full rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              Cancel Request
+            </button>
+          )}
+          {me.data?.data.role === 'viewer' && (
+            <p className="mt-5 rounded-2xl bg-(--chip) px-4 py-3 text-sm text-(--muted)">
+              You are signed in as a read-only viewer. Only an operations admin can cancel a pending request.
+            </p>
+          )}
+        </article>
+        <div className="fade-in h-[440px] lg:sticky lg:top-4 lg:h-[calc(100dvh-120px)]">
+          <RealMap providers={providers.data?.data ?? []} selected={r} selectedProvider={null}
+            onSelectProvider={() => {}} now={now} requests={[r]} detailsOpen />
         </div>
-      </dialog>
+        </div>
+        <dialog ref={dialog} aria-label="Confirm cancellation"
+          className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+          <p className="font-semibold">Cancel {r.id}?</p>
+          <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
+          <div className="mt-5 flex gap-2">
+            <button type="button" onClick={() => dialog.current?.close()}
+              className="flex-1 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+            <button type="button" disabled={cancel.isPending || r.status !== 'pending'} onClick={() => cancel.mutate()}
+              className="flex-1 rounded-full bg-red-600 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+              {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
+            </button>
+          </div>
+        </dialog>
+      </div>
     </div>
   )
 }

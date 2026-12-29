@@ -1,24 +1,29 @@
 'use client'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef, flexRender, rowPaginationFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table'
+import { ArrowUpRight, Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Inbox, Phone, Search, SlidersHorizontal, X } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { mergeList } from '@/features/live/merge'
+import { RealMap } from '@/features/providers/RealMap'
+import { CountUp, ProviderAvatar, ProviderBadge, ReadOnlyPill, STATUS_STYLE, StatusBadge, coords, distanceKm, fmtDate, fmtDay, relativeTime, useNow, waitingLabel } from '@/features/ui/shared'
 import { api } from '@/lib/api'
-import { type RequestStatus, type ServiceRequest, STATUSES } from '@/shared/types'
+import { type Provider, type RequestStatus, type Role, type ServiceRequest, STATUSES } from '@/shared/types'
 
 const features = tableFeatures({ rowSortingFeature, rowPaginationFeature })
-const date = (v: string) => new Date(v).toLocaleString('en-GB')
-const columns: ColumnDef<typeof features, ServiceRequest>[] = [
-  { accessorKey: 'id', header: 'ID', enableSorting: false, cell: (c) => <Link className="underline" href={`/requests/${c.row.original.id}`}>{c.row.original.id}</Link> },
-  { accessorKey: 'customerName', header: 'Customer' },
-  { id: 'provider', header: 'Provider', enableSorting: false, accessorFn: (r) => r.provider?.name ?? '—' },
-  { accessorKey: 'status', header: 'Status' },
-  { accessorKey: 'createdAt', header: 'Created', cell: (c) => date(c.row.original.createdAt) },
-  { accessorKey: 'updatedAt', header: 'Updated', cell: (c) => date(c.row.original.updatedAt) },
-]
 type List = { data: ServiceRequest[]; meta: { total: number; totalPages: number } }
 const NONE: ServiceRequest[] = []
+
+const columns: ColumnDef<typeof features, ServiceRequest>[] = [
+  { accessorKey: 'id', header: 'ID', enableSorting: false,
+    cell: (c) => <Link className="font-semibold text-(--accent) hover:underline" href={`/requests/${c.row.original.id}`}>{c.row.original.id}</Link> },
+  { accessorKey: 'customerName', header: 'Customer' },
+  { id: 'provider', header: 'Provider', enableSorting: false, accessorFn: (r) => r.provider?.name ?? '—' },
+  { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.row.original.status} /> },
+  { accessorKey: 'createdAt', header: 'Created', cell: (c) => fmtDate(c.row.original.createdAt) },
+  { accessorKey: 'updatedAt', header: 'Updated', cell: (c) => fmtDate(c.row.original.updatedAt) },
+]
 
 function setParams(changes: Record<string, string>) {
   const p = new URLSearchParams(location.search)
@@ -30,23 +35,98 @@ function setParams(changes: Record<string, string>) {
 export function Dashboard() {
   const params = useSearchParams()
   const page = Number(params.get('page')) || 1
+  const statusFilter = params.get('status') ?? ''
+  const query = params.get('q') ?? ''
   const sorting = [{ id: params.get('sort') ?? 'createdAt', desc: params.get('order') !== 'asc' }]
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const client = useQueryClient()
+  const now = useNow(15000)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [showChips, setShowChips] = useState(true)
+  const [detailsOpen, setDetailsOpen] = useState(true)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const [hoverProvider, setHoverProvider] = useState<Provider | null>(null)
+  const [mapSearch, setMapSearch] = useState(query)
+  const [flash, setFlash] = useState<Record<string, number>>({})
+  const [toasts, setToasts] = useState<{ id: number; text: string; ok: boolean }[]>([])
+  const searchRef = useRef<HTMLInputElement>(null)
+  const prevStatus = useRef<Map<string, RequestStatus>>(new Map())
+  const pushToast = (text: string, ok = true) => {
+    const id = Date.now() + Math.random()
+    setToasts((t) => [...t.slice(-2), { id, text, ok }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
+  }
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
   const counts = useQuery({
     queryKey: ['requests', 'summary'],
     queryFn: () => api<{ data: Record<RequestStatus, number> }>('/api/requests/summary'),
+  })
+  const boardParams = new URLSearchParams({ pageSize: '30', sort: 'createdAt', order: 'desc' })
+  if (query) boardParams.set('q', query)
+  if (statusFilter) boardParams.set('status', statusFilter)
+  const board = useQuery({
+    queryKey: ['requests', 'board', query, statusFilter],
+    queryFn: () => api<List>(`/api/requests?${boardParams}`),
+    placeholderData: keepPreviousData,
   })
   const list = useQuery({
     queryKey: ['requests', 'list', params.toString()],
     queryFn: () => api<List>(`/api/requests?${params}`),
     placeholderData: keepPreviousData,
   })
+  const providers = useQuery({
+    queryKey: ['providers'],
+    queryFn: () => api<{ data: Provider[] }>('/api/providers'),
+    structuralSharing: (old, next) => ({
+      data: mergeList((old as { data: Provider[] } | undefined)?.data, (next as { data: Provider[] }).data),
+    }),
+  })
   const totalPages = list.data?.meta.totalPages
   useEffect(() => {
     if (!list.isPlaceholderData && totalPages && page > totalPages) setParams({ page: String(totalPages) })
   }, [page, totalPages, list.isPlaceholderData])
+
+  const boardRows = board.data?.data ?? NONE
+  useEffect(() => {
+    for (const r of boardRows) {
+      const prev = prevStatus.current.get(r.id)
+      if (prev && prev !== r.status) {
+        setFlash((f) => ({ ...f, [r.id]: Date.now() }))
+        pushToast(`${r.id} is now ${r.status}`)
+      }
+      prevStatus.current.set(r.id, r.status)
+    }
+  }, [boardRows])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+  const selected = useMemo(
+    () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? null,
+    [boardRows, list.data, selectedId],
+  )
+  const liveProvider = selectedProvider
+    ? providers.data?.data.find((p) => p.id === selectedProvider.id) ?? selectedProvider
+    : null
+  const isAdmin = me.data?.data.role === 'admin'
+  const isViewer = me.data?.data.role === 'viewer'
+
+  // No auto-select: opens on overview; details only after a user click.
+
+  const cancel = useMutation({
+    mutationFn: (id: string) => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
+    onSuccess: (_d, id) => pushToast(`${id} cancelled`),
+    onError: (e) => pushToast(e.message, false),
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
+  })
 
   const table = useTable({
     features, columns, data: list.data?.data ?? NONE, rowCount: list.data?.meta.total,
@@ -57,61 +137,442 @@ export function Dashboard() {
       if (s) setParams({ sort: s.id, order: s.desc ? 'desc' : 'asc' })
     },
   })
-  const retry = () => { list.refetch(); counts.refetch() }
+  const retry = () => { list.refetch(); counts.refetch(); board.refetch(); providers.refetch() }
+  const selectRequest = (r: ServiceRequest) => { setSelectedId(r.id); setSelectedProvider(null); setDetailsOpen(true) }
+  const clearFilters = () => setParams({ q: '', status: '' })
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {STATUSES.map((s) => (
-          <button key={s} onClick={() => setParams({ status: s })} aria-pressed={params.get('status') === s}
-            className="rounded border p-3 text-left capitalize aria-pressed:border-blue-600">
-            {s}<span className="block text-2xl">{counts.data?.data[s] ?? '…'}</span>
-          </button>
+    <div className="flex flex-col">
+      {/* ===== Routex main screen ===== */}
+      <section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
+        {/* Floating board card */}
+        <div className="warm-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[392px]">
+          <div className="px-5 pt-6 pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[20px] font-bold tracking-tight">Request Board</h1>
+              {isViewer && <ReadOnlyPill />}
+              <span className="ml-auto text-xs font-medium text-(--muted)">{board.data?.meta.total ?? '…'} requests</span>
+            </div>
+            {isViewer && (
+              <p className="mt-1.5 text-xs text-(--muted)">You can view the board, table, details and live map. Only an operations admin can cancel a pending request.</p>
+            )}
+            <div className="mt-4 flex items-center gap-2">
+              <label className="relative flex-1">
+                <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
+                <input ref={searchRef} aria-label="Search requests" placeholder="Search  (Ctrl+K)" defaultValue={query} maxLength={100}
+                  className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
+                  onChange={(e) => {
+                    const q = e.target.value
+                    clearTimeout(timer.current)
+                    timer.current = setTimeout(() => setParams({ q }), 300)
+                  }} />
+                {query && (
+                  <button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
+                    className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
+                    <X size={13} />
+                  </button>
+                )}
+              </label>
+              <button type="button" aria-label="Toggle status filters" aria-expanded={showChips}
+                onClick={() => setShowChips((v) => !v)}
+                className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-(--accent) ${showChips ? 'bg-(--chip) text-(--text)' : 'bg-(--chip) text-(--muted) hover:text-(--text)'}`}>
+                <SlidersHorizontal size={16} />
+              </button>
+            </div>
+            {showChips && (<div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+              {STATUSES.map((s) => {
+                const active = statusFilter === s
+                return (
+                  <button key={s} type="button" aria-pressed={active}
+                    onClick={() => setParams({ status: active ? '' : s })}
+                    className={`inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                      active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
+                    {s}{active && <X size={12} aria-hidden />}
+                  </button>
+                )
+              })}
+              {(statusFilter || query) ? (
+                <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>
+              ) : (
+                <ChevronDown size={14} className="ml-0.5 text-(--muted)" aria-hidden />
+              )}
+            </div>)}
+          </div>
+
+          <div className="nice-scroll flex-1 overflow-y-auto px-4 pb-4 outline-none lg:min-h-0" aria-label="Requests list. Use arrow keys to move, Enter to open details."
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
+              e.preventDefault()
+              const idx = boardRows.findIndex((r) => r.id === (hoveredId ?? selectedId))
+              if (e.key === 'Enter') { const r = boardRows[idx]; if (r) selectRequest(r); return }
+              const next = boardRows[Math.min(boardRows.length - 1, Math.max(0, idx + (e.key === 'ArrowDown' ? 1 : -1)))]
+              if (next) { setHoveredId(next.id); selectRequest(next) }
+            }}>
+            {(board.isError || providers.isError) && (
+              <p role="alert" className="rounded-2xl bg-(--card) p-4 text-sm">Could not load data.{' '}
+                <button className="font-semibold text-(--accent) hover:underline" onClick={retry}>Retry</button></p>
+            )}
+            {board.isPending && (
+              <div role="status" aria-label="Loading requests" className="flex flex-col gap-3">
+                {[0,1,2].map((i) => (
+                  <div key={i} className="rounded-[18px] border border-(--border) bg-(--card) p-4">
+                    <div className="skeleton h-4 w-24 rounded-full" />
+                    <div className="skeleton mt-4 h-3.5 w-full rounded-full" />
+                    <div className="mt-4 flex gap-2"><div className="skeleton h-10 flex-1 rounded-full" /><div className="skeleton h-10 flex-1 rounded-full" /></div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {board.data?.data.length === 0 && (
+              <div className="pop-in rounded-[22px] border border-dashed border-(--border) bg-(--card) p-8 text-center">
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent)"><Inbox size={26} aria-hidden /></span>
+                <p className="mt-3 font-semibold">No matching requests</p>
+                <p className="mt-1 text-sm text-(--muted)">Try a different search or status filter.</p>
+                <button type="button" onClick={clearFilters} className="btn-primary mt-4 rounded-full px-5 py-2.5 text-sm font-semibold text-white">Clear filters</button>
+              </div>
+            )}
+            <ul className="flex flex-col gap-3">
+              {boardRows.map((r, i) => {
+                const isSel = selectedId === r.id
+                return (
+                  <li key={r.id}>
+                    <article onClick={() => selectRequest(r)} key={flash[r.id] ?? r.id}
+                      style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
+                      onMouseEnter={() => setHoveredId(r.id)} onMouseLeave={() => setHoveredId(null)}
+                      className={`card-lift rise-in relative cursor-pointer overflow-hidden rounded-[20px] border bg-(--card) p-4 shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] ${
+                        flash[r.id] ? 'card-flash' : ''} ${
+                        isSel ? 'border-(--accent)/60 ring-2 ring-(--accent)/15' : hoveredId === r.id ? 'border-(--accent)/40' : 'border-(--border)'}`}>
+                      {isSel && <span className="absolute inset-y-2 left-0 w-[5px] rounded-r-full bg-(--accent)" aria-hidden />}
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="flex items-center gap-2 text-xs font-medium text-(--muted)">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-(--chip) text-(--muted)"><Box size={13} aria-hidden /></span>
+                          {r.id}
+                        </span>
+                        <span className="text-right">
+                          <span className="text-[19px] leading-none font-bold tracking-tight capitalize" style={{ color: STATUS_STYLE[r.status].text }}>
+                            {r.status}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-(--muted)">
+                            {r.status === 'pending' ? `waiting ${waitingLabel(r.createdAt, now)}` : `${r.customerName} · ${relativeTime(r.updatedAt, now)}`}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-center gap-2 text-[13px]">
+                        <span className="min-w-0">
+                          <span className="block font-semibold">Pickup</span>
+                          <span className="block text-[11px] text-(--muted)">{coords(r.pickup)} · {fmtDay(r.createdAt)}</span>
+                        </span>
+                        <span className="relative mx-1 flex-1" aria-hidden>
+                          <span className="absolute top-1/2 right-0 left-0 h-px bg-(--border)" />
+                          <span className="absolute top-1/2 left-0 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-(--text)" />
+                          <span className="absolute top-1/2 right-0 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-(--text)" />
+                          <span className="relative mx-auto block w-fit bg-(--card) px-1.5 text-[11px] text-(--muted)">{distanceKm(r.pickup, r.destination)} km</span>
+                        </span>
+                        <span className="min-w-0 text-right">
+                          <span className="block font-semibold">Destination</span>
+                          <span className="block text-[11px] text-(--muted)">{coords(r.destination)} · {fmtDay(r.updatedAt)}</span>
+                        </span>
+                      </div>
+                      <div className="mt-3.5 flex gap-2">
+                        <button type="button" onClick={(e) => { e.stopPropagation(); selectRequest(r) }}
+                          className="btn-primary h-10 flex-1 rounded-full text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                          View Details
+                        </button>
+                        <Link href={`/requests/${r.id}`} onClick={(e) => e.stopPropagation()}
+                          className="flex h-10 flex-1 items-center justify-center gap-1 rounded-full bg-(--secondary) text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
+                          Open Page <ArrowUpRight size={14} aria-hidden />
+                        </Link>
+                      </div>
+                    </article>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+
+        {/* Map + floating details (details shrinks the map on desktop, bottom sheet on mobile) */}
+        <div className="relative flex min-h-[560px] flex-1 lg:min-h-0">
+          <div className="fade-in relative min-w-0 flex-1">
+            <RealMap providers={providers.data?.data ?? []} selected={selected}
+              hovered={boardRows.find((r) => r.id === hoveredId) ?? null}
+              selectedProvider={liveProvider}
+              hoveredProvider={hoverProvider}
+              onSelectProvider={(p) => { setSelectedProvider(p); setSelectedId(null); setDetailsOpen(true) }}
+              onSelectRequest={selectRequest}
+              onHoverProvider={setHoverProvider} now={now}
+              requests={boardRows}
+              detailsOpen={!!(selected || liveProvider) && detailsOpen}
+              search={mapSearch} searchLabel="Search requests on map"
+              onSearch={(value) => {
+                setMapSearch(value)
+                clearTimeout(timer.current)
+                timer.current = setTimeout(() => setParams({ q: value }), 300)
+              }} />
+            {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-3.5 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
+          </div>
+
+          <aside aria-label="Selection details"
+            className={`details-slide absolute inset-x-0 bottom-0 z-[600] max-h-[86%] lg:static lg:z-auto lg:max-h-none lg:h-full lg:shrink-0 lg:overflow-hidden ${
+              selected || liveProvider
+                ? 'sheet-in lg:ml-4 lg:w-[348px] lg:opacity-100'
+                : 'pointer-events-none hidden lg:ml-0 lg:block lg:w-0 lg:opacity-0'
+            }`}>
+            <div className="glass nice-scroll h-full w-full overflow-y-auto rounded-[28px] border border-white/40 p-5 shadow-(--shadow-float) lg:w-[348px]">
+            {selected ? (
+            <article aria-label={`Details for ${selected.id}`}>
+              <header className="flex items-center gap-2 text-xs text-(--muted)">
+                <span>Request ID: <strong className="text-(--text)">{selected.id}</strong></span>
+                <button type="button" aria-label="Copy request ID" className="rounded p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"
+                  onClick={() => { navigator.clipboard?.writeText(selected.id); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
+                  {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                </button>
+                <span className="ml-auto"><StatusBadge status={selected.status} /></span>
+                <button type="button" aria-label={detailsOpen ? 'Collapse details' : 'Expand details'} aria-expanded={detailsOpen}
+                  onClick={() => setDetailsOpen((v) => !v)}
+                  className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
+                  {detailsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
+                <button type="button" aria-label="Close details" onClick={() => setSelectedId(null)}
+                  className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
+              </header>
+              {detailsOpen && (<>
+              <h2 className="mt-3 text-[27px] leading-tight font-extrabold tracking-tight">{selected.customerName}</h2>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <StatusBadge status={selected.status} />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(247,209,84,.35)] px-3 py-1 text-xs font-bold text-[#7a5b00]">
+                  {selected.status === 'pending' ? `Waiting ${waitingLabel(selected.createdAt, now)}` : `Updated ${relativeTime(selected.updatedAt, now)}`}
+                </span>
+                {selected.provider && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(125,184,255,.30)] px-3 py-1 text-xs font-bold text-[#1d4fd0]">
+                    {selected.provider.name}
+                  </span>
+                )}
+                {isViewer && <ReadOnlyPill />}
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Request statistics">
+                {[
+                  [`${distanceKm(selected.pickup, selected.destination)} km`, 'Distance'],
+                  [selected.status === 'pending' ? waitingLabel(selected.createdAt, now) : waitingLabel(selected.createdAt, Date.parse(selected.updatedAt)), selected.status === 'pending' ? 'Waiting' : 'Duration'],
+                  [relativeTime(selected.createdAt, now).replace(' ago', ''), 'Created ago'],
+                ].map(([value, label]) => (
+                  <div key={label} className="rounded-[16px] bg-(--chip)/70 px-1.5 py-2.5">
+                    <span className="stat-value block">{value}</span>
+                    <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
+                  </div>
+                ))}
+              </div>
+              <dl className="mt-2 flex flex-col text-sm">
+                {[
+                  ['Pickup', `${fmtDate(selected.createdAt)} · ${relativeTime(selected.createdAt, now)}`, coords(selected.pickup)],
+                  ['Destination', fmtDate(selected.updatedAt), coords(selected.destination)],
+                ].map(([label, value, sub]) => (
+                  <div key={label} className="border-b border-(--border) py-[9px]">
+                    <dt className="text-[11px] text-(--muted)">{label}</dt>
+                    <dd className="mt-0.5 text-[13.5px] font-semibold">{value}
+                      {sub && <span className="block text-[12.5px] font-medium text-(--text)/75">{sub}</span>}</dd>
+                  </div>
+                ))}
+                <div className="flex items-center gap-2 py-[9px]">
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-[11px] text-(--muted)">Provider</dt>
+                    <dd className="mt-0.5 truncate text-[13.5px] font-semibold">{selected.provider?.name ?? 'Not assigned yet'}</dd>
+                  </div>
+                  {selected.provider && (<>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--chip) text-(--muted)" aria-hidden><Phone size={14} /></span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--chip) text-(--muted)" aria-hidden><Search size={14} /></span>
+                  </>)}
+                </div>
+              </dl>
+              <ol className="mt-4 flex items-center" aria-label="Request progress">
+                {['Created', 'Accepted', selected.status === 'cancelled' ? 'Cancelled' : 'Completed'].map((step, i) => {
+                  const done = i === 0 || (i === 1 && selected.status !== 'pending') || (i === 2 && (selected.status === 'completed' || selected.status === 'cancelled'))
+                  return (
+                    <li key={step} className="flex flex-1 items-center last:flex-none">
+                      <span className="flex flex-col items-center gap-1">
+                        <span className={`h-2.5 w-2.5 rounded-full ring-4 ${done ? (step === 'Cancelled' ? 'bg-red-500 ring-red-500/15' : 'bg-(--accent) ring-(--accent)/15') : 'bg-(--border) ring-transparent'}`} />
+                        <span className={`text-[10.5px] font-medium ${done ? 'text-(--text)' : 'text-(--muted)'}`}>{step}</span>
+                      </span>
+                      {i < 2 && <span className={`mx-1.5 mb-4 h-0.5 flex-1 rounded-full ${done ? 'bg-(--accent)/60' : 'bg-(--border)'}`} aria-hidden />}
+                    </li>
+                  )
+                })}
+              </ol>
+              {cancel.error && <p role="alert" className="mt-2 text-sm text-red-600">{cancel.error.message}</p>}
+              <div className="mt-4 flex flex-col gap-2">
+                {isAdmin && selected.status === 'pending' ? (
+                  <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
+                    className="btn-primary w-full rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                    Cancel Request
+                  </button>
+                ) : (
+                  <Link href={`/requests/${selected.id}`}
+                    className="btn-primary w-full rounded-full py-3 text-center text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                    View Full Page
+                  </Link>
+                )}
+                {isViewer ? (
+                  <p className="rounded-2xl bg-(--chip) px-4 py-3 text-center text-xs text-(--muted)">
+                    Read-only: only an operations admin can cancel a pending request.
+                  </p>
+                ) : (
+                  <Link href={`/requests/${selected.id}`}
+                    className="w-full rounded-full bg-(--secondary) py-3 text-center text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
+                    View Details
+                  </Link>
+                )}
+              </div>
+              </>)}
+            </article>
+            ) : liveProvider ? (
+            <article aria-label={`Provider ${liveProvider.name}`}>
+              <header className="flex items-center gap-2 text-xs text-(--muted)">
+                <span>Provider: <strong className="text-(--text)">{liveProvider.id}</strong></span>
+                <span className="ml-auto"><ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} /></span>
+                <button type="button" aria-label="Close provider details" onClick={() => setSelectedProvider(null)}
+                  className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
+              </header>
+              <div className="mt-3 flex items-center gap-3">
+                <ProviderAvatar id={liveProvider.id} name={liveProvider.name} size={52} />
+                <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{liveProvider.name}</h2>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} />
+                <span className="inline-flex items-center rounded-full bg-[rgba(185,233,134,.45)] px-3 py-1 text-xs font-bold text-[#3f6212]">
+                  Updated {relativeTime(liveProvider.lastLocationAt, now)}
+                </span>
+                {isViewer && <ReadOnlyPill />}
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Provider statistics">
+                {[
+                  [String(boardRows.filter((r) => r.provider?.id === liveProvider.id).length), 'Requests'],
+                  [relativeTime(liveProvider.lastLocationAt, now).replace(' ago', ''), 'Last update'],
+                  [liveProvider.status, 'Status'],
+                ].map(([value, label]) => (
+                  <div key={label} className="rounded-[16px] bg-(--chip)/70 px-1.5 py-2.5">
+                    <span className="stat-value block capitalize">{value}</span>
+                    <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
+                  </div>
+                ))}
+              </div>
+              <dl className="mt-2 flex flex-col text-sm">
+                {[['Location', coords(liveProvider.location)],
+                  ['Last location update', fmtDate(liveProvider.lastLocationAt)],
+                  ...(liveProvider.status === 'busy'
+                    ? [['Heading to', (() => { const job = boardRows.find((r) => r.status === 'accepted' && r.provider?.id === liveProvider.id); return job ? `${job.id} destination · ${coords(job.destination)}` : '—' })()]]
+                    : [])].map(([label, value]) => (
+                  <div key={label} className="border-b border-(--border) py-2.5 last:border-0">
+                    <dt className="text-[11px] text-(--muted)">{label}</dt>
+                    <dd className="mt-0.5 font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Link href="/map" className="btn-primary mt-4 block w-full rounded-full py-3 text-center text-sm font-semibold text-white transition active:scale-[.98]">
+                Open Tracking
+              </Link>
+            </article>
+            ) : null}
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      {/* ===== Summary + full table ===== */}
+      <section id="table" className="px-3 pb-6 lg:px-4 lg:pl-1" aria-label="All requests">
+        <div className="warm-panel pop-in mx-auto max-w-6xl rounded-[28px] border border-(--border)/60 px-4 py-6 shadow-(--shadow-float) sm:px-6">
+          <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold tracking-tight">All Requests</h2>{isViewer && <ReadOnlyPill />}</div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {STATUSES.map((s) => (
+              <button key={s} type="button" onClick={() => setParams({ status: statusFilter === s ? '' : s })}
+                aria-pressed={statusFilter === s}
+                className={`rounded-[18px] border bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                  statusFilter === s ? 'border-(--accent)/60' : 'border-(--border)'}`}>
+                <StatusBadge status={s} />
+                <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data[s]} /></span>
+              </button>
+            ))}
+          </div>
+
+          {(list.isError || counts.isError) && (
+            <p role="alert" className="mt-4 rounded-2xl bg-(--card) p-4 text-sm">Could not load data.{' '}
+              <button className="font-semibold text-(--accent) hover:underline" onClick={retry}>Retry</button></p>
+          )}
+          {list.isPending && <p role="status" className="mt-4 text-sm text-(--muted)">Loading…</p>}
+          {list.data?.data.length === 0 && (
+            <div className="mt-4 rounded-2xl bg-(--card) p-8 text-center">
+              <p className="font-medium">No matching requests.</p>
+              <button type="button" onClick={clearFilters} className="mt-2 text-sm font-semibold text-(--accent) hover:underline">Clear filters</button>
+            </div>
+          )}
+          <div className="nice-scroll mt-4 overflow-x-auto rounded-[18px] border border-(--border) bg-(--card) shadow-(--shadow-card)">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                {table.getHeaderGroups().map((g) => (
+                  <tr key={g.id} className="border-b border-(--border) text-xs tracking-wide text-(--muted) uppercase">
+                    {g.headers.map((h) => {
+                      const dir = h.column.getIsSorted()
+                      const label = flexRender(h.column.columnDef.header, h.getContext())
+                      return (
+                        <th key={h.id} className="px-4 py-3 font-semibold"
+                          aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                          {h.column.getCanSort()
+                            ? <button type="button" className="inline-flex items-center gap-1 hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"
+                                onClick={h.column.getToggleSortingHandler()}>{label} {dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '↕'}</button>
+                            : label}
+                        </th>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </thead>
+              <tbody>
+                {table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} onClick={() => selectRequest(row.original)}
+                    className="cursor-pointer border-b border-(--border) last:border-0 hover:bg-(--chip)/60">
+                    {row.getAllCells().map((c) => (
+                      <td key={c.id} className="px-4 py-3">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <nav className="mt-4 flex items-center gap-3" aria-label="Pagination">
+            <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
+              className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <ChevronLeft size={15} aria-hidden /> Previous
+            </button>
+            <span className="text-sm text-(--muted)">Page {page} of {totalPages ?? '…'}</span>
+            <button type="button" disabled={!totalPages || page >= totalPages} onClick={() => setParams({ page: String(page + 1) })}
+              className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              Next <ChevronRight size={15} aria-hidden />
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] lg:bottom-5 flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4.5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
+            <span className={`h-2 w-2 rounded-full ${t.ok ? 'bg-emerald-400' : 'bg-white'}`} aria-hidden />{t.text}
+          </p>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <input aria-label="Search requests" placeholder="Search ID, customer, provider" defaultValue={params.get('q') ?? ''}
-          className="grow rounded border p-2" maxLength={100}
-          onChange={(e) => {
-            const q = e.target.value
-            clearTimeout(timer.current)
-            timer.current = setTimeout(() => setParams({ q }), 300)
-          }} />
-        <select aria-label="Status" value={params.get('status') ?? ''} onChange={(e) => setParams({ status: e.target.value })} className="rounded border p-2">
-          <option value="">All statuses</option>
-          {STATUSES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-      </div>
-      {(list.isError || counts.isError) && <p role="alert">Could not load data. <button className="underline" onClick={retry}>Retry</button></p>}
-      {list.isPending && <p role="status">Loading…</p>}
-      {list.data?.data.length === 0 && <p>No matching requests.</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>{table.getHeaderGroups().map((g) => (
-            <tr key={g.id}>{g.headers.map((h) => {
-              const dir = h.column.getIsSorted()
-              const label = flexRender(h.column.columnDef.header, h.getContext())
-              return (
-                <th key={h.id} className="p-2" aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-                  {h.column.getCanSort()
-                    ? <button onClick={h.column.getToggleSortingHandler()}>{label} {dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '↕'}</button>
-                    : label}
-                </th>
-              )
-            })}</tr>
-          ))}</thead>
-          <tbody>{table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="border-t">{row.getAllCells().map((c) => (
-              <td key={c.id} className="p-2">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
-            ))}</tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <nav className="flex gap-3" aria-label="Pagination">
-        <button className="underline disabled:opacity-40" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}>Previous</button>
-        <span>Page {page} of {totalPages ?? '…'}</span>
-        <button className="underline disabled:opacity-40" disabled={!totalPages || page >= totalPages} onClick={() => setParams({ page: String(page + 1) })}>Next</button>
-      </nav>
+      <dialog ref={dialog} aria-label="Confirm cancellation"
+        className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+        <p className="font-semibold">Cancel {selected?.id}?</p>
+        <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
+        <div className="mt-5 flex gap-2">
+          <button type="button" onClick={() => dialog.current?.close()}
+            className="flex-1 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+          <button type="button" disabled={cancel.isPending || selected?.status !== 'pending'}
+            onClick={() => selected && cancel.mutate(selected.id)}
+            className="flex-1 rounded-full bg-red-600 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+            {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
+          </button>
+        </div>
+      </dialog>
     </div>
   )
 }

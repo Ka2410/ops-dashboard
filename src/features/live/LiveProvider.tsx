@@ -1,10 +1,13 @@
 'use client'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { LiveEvent, Provider, ServiceRequest } from '@/shared/types'
 import { createDeduper, pickNewer } from './merge'
 
-type State = 'connecting' | 'live' | 'reconnecting' | 'offline'
+export type LiveState = 'connecting' | 'live' | 'reconnecting' | 'offline'
+type State = LiveState
+const LiveContext = createContext<LiveState>('connecting')
+export const useLiveState = () => useContext(LiveContext)
 
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
@@ -85,9 +88,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, [client])
 
   return (
-    <>
-      <p role="status" className="mb-3 text-sm">Connection: <strong>{state}</strong></p>
+    <LiveContext.Provider value={state}>
+      <p role="status" className="sr-only">Connection: {state}</p>
       {children}
-    </>
+    </LiveContext.Provider>
   )
 }
