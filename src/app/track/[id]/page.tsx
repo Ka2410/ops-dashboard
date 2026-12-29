@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Package } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 
-type Track = { id: string; status: string; company: string; etaLow: number | null; etaHigh: number | null
+type Track = { id: string; status: string; stage?: string; company: string; etaLow: number | null; etaHigh: number | null
   provider: { name: string; phase: string | null } | null; createdAt: string; acceptedAt: string | null
   pickedUpAt: string | null; completedAt: string | null; cancelledAt: string | null }
 export default function TrackPage({ params }: { params: Promise<{ id: string }> }) {
@@ -37,12 +37,12 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
         {d && <>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-extrabold capitalize ${d.status==='completed'?'bg-emerald-500/15 text-emerald-700':d.status==='cancelled'?'bg-red-500/12 text-red-600':d.status==='accepted'?'bg-(--accent)/12 text-(--accent)':'bg-amber-500/15 text-amber-700'}`}>
-              <span className="h-2 w-2 rounded-full bg-current" aria-hidden />{d.status}</span>
+              <span className="h-2 w-2 rounded-full bg-current" aria-hidden />{d.stage ?? d.status}</span>
             {d.provider && <span className="rounded-full bg-(--chip) px-3 py-1.5 text-[13px] font-bold">{d.provider.name}</span>}
           </div>
           {d.etaLow && d.status === 'accepted' && <p className="mt-1 text-sm text-(--muted)">Estimated arrival in {d.etaLow}–{d.etaHigh} min</p>}
           <ol className="mt-5 flex flex-col gap-1 text-sm">
-            {[['Request created', d.createdAt], ['Courier assigned', d.acceptedAt], ['Picked up', d.pickedUpAt], d.status === 'cancelled' ? ['Cancelled', d.cancelledAt] : ['Delivered', d.completedAt]].map(([label, at], i, arr) => (
+            {[['Request created', d.createdAt], ['Courier assigned', d.acceptedAt], ['Picked up — in transit', d.pickedUpAt], d.status === 'cancelled' ? ['Cancelled', d.cancelledAt] : ['Delivered', d.completedAt]].map(([label, at], i, arr) => (
               <li key={label as string} className="relative flex min-h-12 items-center gap-3 pb-1">
                 {i < arr.length - 1 && <span aria-hidden className={`absolute top-8 left-[5px] h-[calc(100%-14px)] w-0.5 rounded-full ${at ? 'bg-(--accent)/45' : 'bg-(--border)'}`} />}
                 <span aria-hidden className={`relative h-3 w-3 shrink-0 rounded-full ring-4 ${at ? 'bg-(--accent) ring-(--accent)/15' : 'bg-(--border) ring-transparent'}`} />

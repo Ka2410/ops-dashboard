@@ -122,7 +122,8 @@ export function ThemeToggle({ className = 'h-9 w-9 rounded-full border border-(-
 
 export function relativeTime(iso: string, now: number) {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))
-  if (s < 45) return 'just now'
+  if (s < 10) return 'just now'
+  if (s < 60) return `${s}s ago`
   const m = Math.round(s / 60)
   if (m < 60) return `${m} min ago`
   const h = Math.round(m / 60)

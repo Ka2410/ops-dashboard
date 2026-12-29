@@ -110,21 +110,35 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
   // No auto-select: opens on overview; details only after a user click.
 
   const cancel = useMutation({
-    mutationFn: (id: string) => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
+    mutationFn: async (id: string) => {
+      const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/cancel`, { method: 'POST' })
+      if (res.data.status !== 'cancelled') throw new Error(`${id} was not cancelled — it is ${res.data.status} now.`)
+      return res
+    },
     onSuccess: (_d, id) => { pushToast(`${id} cancelled`); dispatchEvent(new CustomEvent('ops-manual-action', { detail: `${id} cancelled` })) },
     onError: (e) => pushToast(e.message, false),
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }); dialog.current?.close() },
   })
 
   const assign = useMutation({
-    mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/assign-nearest`, { method: 'POST' }),
-    onSuccess: (res) => { const t = `${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
+    mutationFn: async (id: string) => {
+      const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/assign-nearest`, { method: 'POST' })
+      if (res.data.status !== 'accepted' || !res.data.provider)
+        throw new Error(`${id} was not assigned — it is still ${res.data.status}. No courier was free; auto-dispatch assigns it when one finishes.`)
+      return res
+    },
+    onSuccess: (res) => { const t = res.data.batchStop === 2 ? `${res.data.id} assigned to ${res.data.provider?.name} as stop 2 (busy courier, after current trip)` : `${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
     onError: (e) => pushToast(e.message, false),
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },
   })
 
   const reassign = useMutation({
-    mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/reassign`, { method: 'POST' }),
+    mutationFn: async (id: string) => {
+      const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/reassign`, { method: 'POST' })
+      if (res.data.status !== 'accepted' || !res.data.provider)
+        throw new Error(`${id} was not transferred — it is ${res.data.status} now.`)
+      return res
+    },
     onSuccess: (res) => { const t = `${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
     onError: (e) => pushToast(e.message, false),
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },

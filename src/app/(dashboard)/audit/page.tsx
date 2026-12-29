@@ -7,7 +7,7 @@ export default function AuditPage() {
   return (
     <section className="mx-auto w-full max-w-3xl px-4 py-4 pb-[calc(var(--tabbar-h)+var(--safe-b)+28px)] md:p-6" aria-label="Audit log">
       <h1 className="text-[24px] leading-7 font-extrabold min-[400px]:text-[28px] min-[400px]:leading-8 tracking-[-0.02em]">Audit Log</h1>
-      <p className="mt-1 text-sm text-(--muted)">Who did what, and when — assignments, cancellations, reassignments, and logins.</p>
+      <p className="mt-1 text-sm text-(--muted)">Real operational events only — assignments, cancellations, reassignments and creations, in this world window.</p>
       {q.isPending && <p role="status" className="mt-6 text-sm text-(--muted)">Loading…</p>}
       {q.isError && (
         <p role="alert" className="mt-6 rounded-[20px] bg-(--card) p-4 text-sm">

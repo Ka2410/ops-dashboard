@@ -32,6 +32,8 @@ export function buildSnapshot(now = worldNowMs()) {
     counts,
     providersAvailable: providers.filter((p) => p.status === 'available').length,
     providersBusy: providers.filter((p) => p.status === 'busy').length,
+    couriersEnRoute: providers.filter((p) => p.phase === 'to-pickup' || p.phase === 'delivering').length,
+    inTransit: requests.filter((r) => r.status === 'accepted' && r.pickedUpAt).length,
     providersStale: providers.filter((p) => p.stale).length,
     riskiestPending: riskiest,
     providers,
@@ -67,8 +69,17 @@ export function suggestAction(question: string, role: Role, snapshot: ReturnType
   return null
 }
 
-export function fallbackAnswer(snapshot: ReturnType<typeof buildSnapshot>, reason: 'no-key' | 'error') {
+export const isArabic = (text: string) => /[\u0600-\u06FF]/.test(text)
+
+export function fallbackAnswer(snapshot: ReturnType<typeof buildSnapshot>, reason: 'no-key' | 'error', question = '') {
   const top = snapshot.riskiestPending[0]
+  if (isArabic(question)) {
+    const setup = reason === 'no-key'
+      ? 'المساعد في وضع تجريبي وبيجاوب من بيانات العمليات الحية.'
+      : 'خدمة الذكاء الاصطناعي مش متاحة مؤقتًا، واللوحة نفسها شغالة عادي — جرب تاني بعد شوية.'
+    const facts = `اللقطة الحالية: ${snapshot.counts.pending} معلق، ${snapshot.counts.accepted} مقبول، ${snapshot.counts.completed} مكتمل، ${snapshot.counts.cancelled} ملغي. ${snapshot.providersAvailable} مندوب متاح و${snapshot.providersBusy} مشغول${snapshot.providersStale ? ` و${snapshot.providersStale} عالق` : ''}.${top ? ` أخطر طلب معلق: ${top.id} في ${top.zone}، مستني ${top.waitingMinutes} دقيقة (SLA ${top.slaMinutes} دقيقة).` : ''}`
+    return `${setup}\n\n${facts}`
+  }
   const setup = reason === 'no-key'
     ? 'The AI copilot is in demo mode and answers from live operational data.'
     : 'The AI service is temporarily unavailable (quota or network). The dashboard itself is unaffected — try again shortly.'
@@ -101,25 +112,52 @@ export async function askGemini(prompt: string): Promise<string | null> {
 
 export const hasGeminiKey = () => Boolean(process.env.GEMINI_API_KEY)
 
-/** Rule-based Demo answers from the live snapshot when no Gemini key is set. */
+/** Rule-based Demo answers from the live snapshot when no Gemini key is
+ * set. Language matches the question; every fact comes from the same
+ * snapshot the board shows, so the summary can never claim a request is
+ * "waiting to be assigned" while its courier is already en route. */
 export function demoAnswer(question: string, snapshot: ReturnType<typeof buildSnapshot>): string {
   const q = question.toLowerCase()
+  const ar = isArabic(question)
   const top = snapshot.riskiestPending[0]
   const available = snapshot.providers.filter((p) => p.status === 'available')
-  const note = '\n\n(Demo mode: rule-based answers from the live snapshot.)'
+  const note = ar ? '\n\n(وضع تجريبي: إجابات بقواعد من اللقطة الحية.)' : '\n\n(Demo mode: rule-based answers from the live snapshot.)'
+  const assignNext = top
+    ? snapshot.providersAvailable > 0
+      ? ar ? `عيّن أفضل مندوب لـ ${top.id} دلوقتي.` : `Assign the best provider to ${top.id} next.`
+      : ar
+        ? `${top.id} مستني مندوب يفضى: كل المناديب مشغولين دلوقتي و${snapshot.couriersEnRoute} في الطريق بشحناتهم، فالتعيين اليدوي هيفشل لحد ما حد يفضى، والتوزيع التلقائي هيعيّنه أول ما مندوب يخلص.`
+        : `${top.id} is waiting for a free courier: every courier is busy and ${snapshot.couriersEnRoute} are en route with shipments, so manual assignment will fail until one frees up — auto-dispatch assigns it the moment a courier finishes.`
+    : ''
   if (/(summary|daily|ملخص|اليوم)/.test(q))
-    return `Today so far: ${snapshot.counts.completed} completed, ${snapshot.counts.accepted} in progress, ${snapshot.counts.pending} pending, ${snapshot.counts.cancelled} cancelled. ${snapshot.providersAvailable} providers available, ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}. ${top ? `Main risk: ${top.id} in ${top.zone} waiting ${top.waitingMinutes} min against a ${top.slaMinutes} min SLA — assign it next.` : 'No pending risk right now.'}${note}`
-  if (/(risk|urgent|sla|delay|late|خطر|عاجل|تأخير|متأخر)/.test(q))
+    return ar
+      ? `لحد دلوقتي: ${snapshot.counts.completed} مكتمل، ${snapshot.counts.accepted} مقبول (${snapshot.inTransit} في الطريق بعد الاستلام)، ${snapshot.counts.pending} معلق، ${snapshot.counts.cancelled} ملغي. ${snapshot.providersAvailable} مندوب متاح و${snapshot.providersBusy} مشغول${snapshot.providersStale ? ` و${snapshot.providersStale} عالق` : ''}. ${top ? `الخطر الأساسي: ${top.id} في ${top.zone} مستني ${top.waitingMinutes} دقيقة مقابل SLA ${top.slaMinutes} دقيقة. ${assignNext}` : 'مفيش خطر معلق دلوقتي.'}${note}`
+      : `Today so far: ${snapshot.counts.completed} completed, ${snapshot.counts.accepted} in progress (${snapshot.inTransit} in transit after pickup), ${snapshot.counts.pending} pending, ${snapshot.counts.cancelled} cancelled. ${snapshot.providersAvailable} providers available, ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}. ${top ? `Main risk: ${top.id} in ${top.zone} waiting ${top.waitingMinutes} min against a ${top.slaMinutes} min SLA. ${assignNext}` : 'No pending risk right now.'}${note}`
+  if (/(risk|urgent|sla|delay|late|assign|dispatch|خطر|عاجل|تأخير|متأخر|تعيين|عيّن|عين)/.test(q))
     return top
-      ? `Riskiest request: ${top.id} in ${top.zone}, waiting ${top.waitingMinutes} min (SLA ${top.slaMinutes} min${top.slaBreached ? ', already breached' : ''}). ${snapshot.providersAvailable} providers are available — assign the best provider to ${top.id} next.${note}`
-      : `No pending requests right now, so no SLA risk. ${snapshot.counts.accepted} deliveries are in progress.${note}`
-  if (/(nearest|available|free|provider|courier|أقرب|متاح|مندوب)/.test(q))
+      ? ar
+        ? `أخطر طلب: ${top.id} في ${top.zone}، مستني ${top.waitingMinutes} دقيقة (SLA ${top.slaMinutes} دقيقة${top.slaBreached ? '، وعدّى الحد فعلًا' : ''}). ${assignNext}${note}`
+        : `Riskiest request: ${top.id} in ${top.zone}, waiting ${top.waitingMinutes} min (SLA ${top.slaMinutes} min${top.slaBreached ? ', already breached' : ''}). ${assignNext}${note}`
+      : ar
+        ? `مفيش طلبات معلقة دلوقتي، فمفيش خطر SLA. ${snapshot.counts.accepted} شحنة شغالة و${snapshot.inTransit} في الطريق بعد الاستلام.${note}`
+        : `No pending requests right now, so no SLA risk. ${snapshot.counts.accepted} deliveries are in progress, ${snapshot.inTransit} in transit after pickup.${note}`
+  if (/(nearest|available|free|provider|courier|أقرب|متاح|مندوب|سائق)/.test(q))
     return available.length
-      ? `Available providers: ${available.map((p) => `${p.name} (${p.deliveriesToday} deliveries today, ★ ${p.rating ?? '—'})`).join(', ')}. Dispatch scoring picks the best by distance, ETA, status and load when you assign.${note}`
-      : `No provider is available right now: ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}. New pending work auto-assigns as couriers free up.${note}`
-  if (/(pending|accepted|completed|cancelled|how many|count|عدد|كم)/.test(q))
-    return `Current counts: ${snapshot.counts.pending} pending, ${snapshot.counts.accepted} accepted, ${snapshot.counts.completed} completed, ${snapshot.counts.cancelled} cancelled.${note}`
-  if (/(explain|why|courier|ليه|لماذا)/.test(q))
-    return `Assignment scoring weighs road distance, ETA, provider status and today's load, so the chosen courier is the best overall fit — not just the closest dot on the map.${note}`
-  return `I can answer operations questions from live data: riskiest request, available providers, SLA risk, counts, or a daily summary. Current snapshot: ${snapshot.counts.pending} pending, ${snapshot.counts.accepted} accepted, ${snapshot.providersAvailable} providers available.${note}`
+      ? ar
+        ? `المناديب المتاحين: ${available.map((p) => `${p.name} (${p.deliveriesToday} توصيلة النهاردة، ★ ${p.rating ?? '—'})`).join('، ')}. التعيين بيختار الأفضل بالمسافة والـ ETA والحالة والحمل.${note}`
+        : `Available providers: ${available.map((p) => `${p.name} (${p.deliveriesToday} deliveries today, ★ ${p.rating ?? '—'})`).join(', ')}. Dispatch scoring picks the best by distance, ETA, status and load when you assign.${note}`
+      : ar
+        ? `مفيش مندوب متاح دلوقتي: ${snapshot.providersBusy} مشغول${snapshot.providersStale ? ` و${snapshot.providersStale} عالق` : ''} و${snapshot.couriersEnRoute} في الطريق. عشان كده التعيين اليدوي هيرجع خطأ لحد ما مندوب يفضى، والطلبات المعلقة بتتوزع تلقائيًا أول ما حد يخلص.${note}`
+        : `No provider is available right now: ${snapshot.providersBusy} busy${snapshot.providersStale ? `, ${snapshot.providersStale} stale` : ''}, ${snapshot.couriersEnRoute} en route. That is why manual assignment returns an error until a courier frees up; pending work auto-assigns as couriers finish.${note}`
+  if (/(pending|accepted|completed|cancelled|how many|count|عدد|كم|كام)/.test(q))
+    return ar
+      ? `الأعداد الحالية: ${snapshot.counts.pending} معلق، ${snapshot.counts.accepted} مقبول، ${snapshot.counts.completed} مكتمل، ${snapshot.counts.cancelled} ملغي.${note}`
+      : `Current counts: ${snapshot.counts.pending} pending, ${snapshot.counts.accepted} accepted, ${snapshot.counts.completed} completed, ${snapshot.counts.cancelled} cancelled.${note}`
+  if (/(explain|why|ليه|لماذا|ازاي|إزاي)/.test(q))
+    return ar
+      ? `التعيين بيوزن مسافة الطريق والـ ETA وحالة المندوب وحمله الحالي، فالمختار هو الأنسب إجمالًا مش أقرب نقطة على الخريطة بس. ولو مفيش مندوب متاح، التعيين بيفشل برسالة واضحة والطلب يفضل معلق لحد ما مندوب يفضى.${note}`
+      : `Assignment scoring weighs road distance, ETA, provider status and current load, so the chosen courier is the best overall fit — not just the closest dot on the map. If no courier is available, assignment fails with a clear message and the request stays pending until one frees up.${note}`
+  return ar
+    ? `أقدر أجاوب عن العمليات من البيانات الحية: أخطر طلب، المناديب المتاحين، خطر SLA، الأعداد، أو ملخص اليوم. اللقطة الحالية: ${snapshot.counts.pending} معلق، ${snapshot.counts.accepted} مقبول، ${snapshot.providersAvailable} مندوب متاح.${note}`
+    : `I can answer operations questions from live data: riskiest request, available providers, SLA risk, counts, or a daily summary. Current snapshot: ${snapshot.counts.pending} pending, ${snapshot.counts.accepted} accepted, ${snapshot.providersAvailable} providers available.${note}`
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireUser } from '@/server/auth'
 import { assertOrigin, HttpError, route } from '@/server/http'
-import { logAudit, store } from '@/server/store'
+import { store } from '@/server/store'
 import { askGemini, buildPrompt, buildSnapshot, demoAnswer, fallbackAnswer, hasGeminiKey, suggestAction } from '@/server/copilot'
 
 type Body = { question?: string; mode?: 'summary' | 'explain' | 'action-executed'; requestId?: string; actionType?: string }
@@ -15,14 +15,15 @@ export const POST = route(async (req) => {
     if (user.role !== 'admin') throw new HttpError(403, 'FORBIDDEN', 'Only admins execute copilot actions')
     if (!body.requestId || !store().requests.has(body.requestId) || !['assign-nearest', 'reassign'].includes(body.actionType ?? ''))
       throw new HttpError(400, 'BAD_REQUEST', 'Unknown copilot action')
-    logAudit(user.email, 'copilot.action.executed', body.requestId, `Copilot suggested action executed: ${body.actionType}`)
+    // The assign/reassign itself is audited as a real event; copilot
+    // chatter never enters the audit log.
     return NextResponse.json({ data: { ok: true } })
   }
 
   const snapshot = buildSnapshot()
   let question = (body.question ?? '').trim()
   if (body.mode === 'summary')
-    question = 'Write a short daily operations summary from the snapshot: what happened, the main bottleneck or risk right now, and one recommendation for the next hours. 4-6 sentences.'
+    question = 'Write a short daily operations summary from the snapshot: what happened, the main bottleneck or risk right now, and one recommendation for the next hours. 4-6 sentences. Accepted requests with couriers en route are in progress, never "waiting to be assigned"; only pending requests wait, and only for a free courier when providersAvailable is 0.'
   if (body.mode === 'explain') {
     const r = body.requestId ? store().requests.get(body.requestId) : undefined
     if (!r) throw new HttpError(404, 'NOT_FOUND', 'Request not found')
@@ -31,9 +32,7 @@ export const POST = route(async (req) => {
   if (!question) throw new HttpError(400, 'BAD_REQUEST', 'Question is required')
   if (question.length > 1000) question = question.slice(0, 1000)
 
-  logAudit(user.email, 'copilot.question', body.requestId ?? '-', `Copilot question (${body.mode ?? 'chat'}, ${question.length} chars)`) // never log question text
   const action = body.mode ? null : suggestAction(question, user.role, snapshot)
-  if (action) logAudit(user.email, 'copilot.action.suggested', action.requestId, action.label)
 
   let answer: string
   let ai = false
@@ -47,9 +46,9 @@ export const POST = route(async (req) => {
     try {
       const text = await askGemini(buildPrompt(question, snapshot))
       if (text) { answer = text; ai = true }
-      else answer = fallbackAnswer(snapshot, 'error')
+      else answer = fallbackAnswer(snapshot, 'error', question)
     } catch {
-      answer = fallbackAnswer(snapshot, 'error')
+      answer = fallbackAnswer(snapshot, 'error', question)
     }
   }
   return NextResponse.json({

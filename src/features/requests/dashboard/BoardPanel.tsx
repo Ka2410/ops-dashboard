@@ -36,7 +36,7 @@ export function BoardPanel({ board, providersError, boardRows, isViewer, query, 
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request Board</h1>
           {isViewer && <ReadOnlyPill />}
-          <span className="ml-auto text-xs font-medium text-(--muted)"><CountUp value={board.data?.meta.total} /> requests</span>
+          <span className="ml-auto text-xs font-medium text-(--muted)"><CountUp value={board.data?.meta.total} /> {(query || statusFilter) ? 'matching requests' : 'requests total'}</span>
         </div>
         {isViewer && (
           <p className="mt-2 text-xs text-(--muted)">You can view the board, table, details and live map. Only an operations admin can cancel a pending request.</p>

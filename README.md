@@ -420,12 +420,13 @@ summary on the Providers page.
   and restart. Without a key it runs in **Demo mode**: rule-based smart answers from
   the live snapshot (riskiest request, available providers, daily summary,
   assignment explanation), clearly labeled Demo, with the same guardrails,
-  roles, and audit logging. Adding the free key enables full AI.
+  roles. Adding the free key enables full AI.
 - **Guardrails:** operations scope only; answers grounded in the snapshot
   with no invented numbers; replies in the question's language; request
   data treated as data, not instructions; viewers are read-only; suggested
-  actions need explicit admin confirmation, run through the existing APIs,
-  and are audit-logged together with questions and suggestions.
+  actions need explicit admin confirmation and run through the existing
+  APIs; the resulting assign/reassign is audit-logged as a real event,
+  while copilot questions/suggestions never pollute the audit log.
 - **Limits:** no cap on questions in the app; the free Gemini quota still
   applies upstream, and quota/network failures degrade to a calm fallback.
 
@@ -439,7 +440,9 @@ Stated plainly, as the brief asks:
   flips back to pending across instances, pages or tabs. History is never
   pruned inside a window; the world reseeds at each 6-hour boundary
   (02:00/08:00/14:00/20:00 Cairo). Manual actions are per-browser (last
-  24, replayed after their original tick) and propagate to board,
+  120 in a compact signed journal scoped to the window, replayed after
+  their original tick; a mutation only reports success after replay
+  verification reproduces its effect) and propagate to board,
   providers, tracking, audit and notifications in the same browser
   including other tabs; a different browser/device has its own journal
   and will not see them — the honest limit of a database-free demo.

@@ -85,7 +85,12 @@ export function RequestsTableView({ list, counts, isViewer, query, statusFilter,
             {(statusFilter || query) && <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>}
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-3 min-[520px]:grid-cols-3" aria-label="Key performance indicators">
+        <p className="mt-5 text-xs font-semibold text-(--muted)" aria-live="polite">
+          {(query || statusFilter)
+            ? <>Showing <strong className="text-(--text)">{list.data?.meta.total ?? '…'}</strong> matching requests. Cards below are global totals for all requests, not the filtered result.</>
+            : <>Cards below are global totals for all <strong className="text-(--text)">{list.data?.meta.total ?? '…'}</strong> requests.</>}
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3 min-[520px]:grid-cols-3" aria-label="Global key performance indicators (all requests)">
           {[
             { label: 'Deliveries today', value: counts.data?.data.deliveriesToday, suffix: '' },
             { label: 'Avg waiting (pending)', value: counts.data?.data.avgWaitingMinutes, suffix: ' min' },

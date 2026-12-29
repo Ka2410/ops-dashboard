@@ -161,6 +161,11 @@ const g = globalThis as typeof globalThis & { __store?: Store }
 export type JournalAction = {
   tick: number; type: 'cancel' | 'assign' | 'reassign' | 'create' | 'audit'
   id?: string; actor: string; body?: unknown
+  /** World window this action belongs to. Actions from another window
+   * (or legacy audit entries) must never replay into the current world:
+   * they polluted the audit log with REQ-37xx events beside a REQ-16xx
+   * board and bloated the journal cookie past browser limits. */
+  anchorMs?: number
   audit?: { action: string; entityId: string; detail: string }
 }
 export type WorldContext = { store: Store; journal: JournalAction[]; dirty: boolean; replaying: boolean; tick: number; anchorMs: number; snapshotTick?: number }
@@ -172,8 +177,15 @@ export const worldNowMs = () => worldContext.getStore()?.store.nowMs ?? Date.now
 export const worldNowIso = () => new Date(worldNowMs()).toISOString()
 
 export function logAudit(actor: string, action: string, entityId: string, detail: string) {
+  // Audit holds real operational events only. Login/logout/copilot chatter
+  // repeated on every replay and buried assignments/cancellations.
+  if (action === 'login' || action === 'logout' || action.startsWith('copilot')) return
   const s = store()
-  s.audit.unshift({ id: `audit-${++s.auditSeq}`, at: worldNowIso(), actor, action, entityId, detail })
+  const at = worldNowIso()
+  // Replay must never duplicate an event: identical action/entity/detail
+  // at the same world instant is the same event, generated twice.
+  if (s.audit.some((e) => e.at === at && e.action === action && e.entityId === entityId && e.detail === detail)) return
+  s.audit.unshift({ id: `audit-${++s.auditSeq}`, at, actor, action, entityId, detail })
   if (s.audit.length > 240) s.audit.length = 200
   // Only manual operations (cancel/assign/reassign/create) enter the
   // journal, via record() in requests.ts, and their audit entries

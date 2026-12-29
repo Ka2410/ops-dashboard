@@ -328,7 +328,18 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
   const world = resume ? structuredClone(resume.world) : seedAt(anchorMs)
   const startTick = resume ? resume.tick : 0
   const byTick = new Map<number, JournalAction[]>()
-  for (const a of journal) byTick.set(a.tick, [...(byTick.get(a.tick) ?? []), a])
+  const seen = new Set<string>()
+  for (const a of journal) {
+    // Only this window's real manual actions, at or before the target
+    // tick, once each. Future/foreign/audit entries generated duplicate
+    // audit events for requests that do not exist in this world.
+    if (a.type === 'audit' || a.tick > ticks) continue
+    if (a.anchorMs !== undefined && a.anchorMs !== anchorMs) continue
+    const key = `${a.tick}:${a.type}:${a.id ?? ''}:${JSON.stringify(a.body ?? '')}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    byTick.set(a.tick, [...(byTick.get(a.tick) ?? []), a])
+  }
   const prevSim = sim
   sim = resume ? structuredClone(resume.sim) : freshSim()
   let replaySim: Sim | undefined
@@ -344,7 +355,6 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
         // made visible requests 'not found' and silently dropped assigns.
         for (const a of byTick.get(t) ?? []) applyAction(a)
       }
-      for (const [t, actions] of byTick) if (t > ticks) for (const a of actions) applyAction(a)
     })
     replaySim = structuredClone(sim)
   } finally { setPublishSuppressed(false); sim = prevSim }

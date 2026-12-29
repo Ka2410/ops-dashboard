@@ -44,10 +44,12 @@ export function Copilot({ role, open, onClose }: { role: Role; open: boolean; on
   const execute = async (action: Action) => {
     setConfirming(null); setBusy(true); setNotice('')
     try {
-      await api(`/api/requests/${action.requestId}/${action.type}`, { method: 'POST' })
+      const res = await api<{ data: { status: string; provider?: { name: string } | null } }>(`/api/requests/${action.requestId}/${action.type}`, { method: 'POST' })
+      if (res.data.status !== 'accepted' || !res.data.provider)
+        throw new Error(`${action.requestId} was not assigned — it is still ${res.data.status}. No courier was free; auto-dispatch assigns it when one finishes.`)
       await api('/api/copilot', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ mode: 'action-executed', requestId: action.requestId, actionType: action.type }) }).catch(() => null)
-      setNotice(`Done: ${action.label}`)
+      setNotice(`Done: ${action.requestId} assigned to ${res.data.provider?.name ?? 'courier'}`)
       setMsgs((m) => m.map((x) => x.action === action ? { ...x, action: null } : x))
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Action failed')
@@ -157,7 +159,8 @@ export function DailySummary() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ mode: 'summary' }),
     }),
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchInterval: 15_000,
   })
   const text = q.data?.data.answer ?? (q.isError ? 'Summary unavailable right now. Operations data above is live.' : '')
   return (

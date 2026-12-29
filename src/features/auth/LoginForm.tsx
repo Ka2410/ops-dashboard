@@ -1,12 +1,12 @@
 'use client'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Play } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { MiniMap } from '@/features/onboarding/MiniMap'
 import { WELCOME_KEY } from '@/features/onboarding/Welcome'
-import { CountUp, ThemeToggle, prefersReducedMotion } from '@/features/ui/shared'
+import { CountUp, ThemeToggle } from '@/features/ui/shared'
 import { LogoLockup, UserAvatar } from '@/features/ui/Logo'
 import type { Role } from '@/shared/types'
 
@@ -15,33 +15,30 @@ const DEMO: { label: string; role: Role; name: string; email: string; password: 
   { label: 'Viewer', role: 'viewer', name: 'Read-only Viewer', email: 'viewer@example.com', password: 'Viewer123!', hint: 'watch safely' },
 ]
 
-/** Floating live stat card over the login map — numbers breathe, never jump. */
+/** Floating live stat card over the login map — the same snapshot the
+ * board shows (public aggregate endpoint), never invented numbers. */
 function LiveStatCard() {
-  const [delivered, setDelivered] = useState(128)
-  const [pending, setPending] = useState(5)
-  useEffect(() => {
-    if (prefersReducedMotion()) return
-    const iv = setInterval(() => {
-      setDelivered((d) => d + 1)
-      setPending((p) => Math.max(3, Math.min(8, p + (Math.random() > 0.5 ? 1 : -1))))
-    }, 5200)
-    return () => clearInterval(iv)
-  }, [])
+  const q = useQuery({
+    queryKey: ['preview'],
+    queryFn: () => api<{ data: { deliveredToday: number; pending: number; couriersLive: number } }>('/api/preview'),
+    refetchInterval: 15_000, retry: 1,
+  })
+  const d = q.data?.data
   return (
     <div className="glass absolute top-6 right-6 flex items-center gap-4 rounded-[20px] px-5 py-4 shadow-(--shadow-float)">
       <span>
-        <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums"><CountUp value={delivered} /></span>
+        <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums">{d ? <CountUp value={d.deliveredToday} /> : '—'}</span>
         <span className="mt-1 block text-[11px] font-medium text-(--muted)">delivered today</span>
       </span>
       <span className="h-9 w-px bg-(--border)" aria-hidden />
       <span>
-        <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums"><CountUp value={pending} /></span>
+        <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums">{d ? <CountUp value={d.pending} /> : '—'}</span>
         <span className="mt-1 block text-[11px] font-medium text-(--muted)">pending now</span>
       </span>
       <span className="h-9 w-px bg-(--border)" aria-hidden />
       <span>
         <span className="flex items-center gap-2 text-[22px] leading-none font-extrabold tracking-tight">
-          <span className="h-2.5 w-2.5 live-dot rounded-full bg-emerald-500" aria-hidden />10
+          <span className="h-2.5 w-2.5 live-dot rounded-full bg-emerald-500" aria-hidden />{d ? d.couriersLive : '—'}
         </span>
         <span className="mt-1 block text-[11px] font-medium text-(--muted)">couriers live</span>
       </span>

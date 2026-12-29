@@ -28,14 +28,23 @@ export function Details({ id }: { id: string }) {
       return { data: pickNewer(a?.data, b.data) }
     } })
   const action = useMutation({
-    mutationFn: (kind: 'assign-nearest' | 'reassign') => api(`/api/requests/${id}/${kind}`, { method: 'POST' }),
+    mutationFn: async (kind: 'assign-nearest' | 'reassign') => {
+      const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/${kind}`, { method: 'POST' })
+      if (res.data.status !== 'accepted' || !res.data.provider)
+        throw new Error(`${id} was not assigned — it is still ${res.data.status}. No courier was free; auto-dispatch assigns it when one finishes.`)
+      return res
+    },
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: ['requests'] })
       await client.invalidateQueries({ queryKey: ['providers'] })
     },
   })
   const cancel = useMutation({
-    mutationFn: () => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
+    mutationFn: async () => {
+      const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/cancel`, { method: 'POST' })
+      if (res.data.status !== 'cancelled') throw new Error(`${id} was not cancelled — it is ${res.data.status} now.`)
+      return res
+    },
     // refresh after failure too: a 409 means our copy is stale
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
   })
