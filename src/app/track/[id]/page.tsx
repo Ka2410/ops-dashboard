@@ -7,7 +7,7 @@ import { api, ApiError } from '@/lib/api'
 
 type Track = { id: string; status: string; company: string; etaLow: number | null; etaHigh: number | null
   provider: { name: string; phase: string | null } | null; createdAt: string; acceptedAt: string | null
-  pickedUpAt: string | null; completedAt: string | null; cancelledAt: string | null; proofCode: string | null }
+  pickedUpAt: string | null; completedAt: string | null; cancelledAt: string | null }
 export default function TrackPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const q = useQuery({ queryKey: ['track', id], queryFn: () => api<{ data: Track }>(`/api/track/${id}`),
@@ -44,7 +44,6 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
                 <span className="text-xs text-(--muted)">{at ? new Date(at as string).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
               </li>))}
           </ol>
-          {d.proofCode && <p className="mt-5 rounded-[20px] bg-(--chip) px-4 py-3 text-center text-sm">Proof of delivery code <strong>{d.proofCode}</strong></p>}
         </>}
       </section>
     </main>

@@ -13,7 +13,9 @@ export const POST = route(async (req) => {
 
   if (body.mode === 'action-executed') {
     if (user.role !== 'admin') throw new HttpError(403, 'FORBIDDEN', 'Only admins execute copilot actions')
-    logAudit(user.email, 'copilot.action.executed', body.requestId ?? '-', `Copilot suggested action executed: ${body.actionType ?? 'unknown'}`)
+    if (!body.requestId || !store().requests.has(body.requestId) || !['assign-nearest', 'reassign'].includes(body.actionType ?? ''))
+      throw new HttpError(400, 'BAD_REQUEST', 'Unknown copilot action')
+    logAudit(user.email, 'copilot.action.executed', body.requestId, `Copilot suggested action executed: ${body.actionType}`)
     return NextResponse.json({ data: { ok: true } })
   }
 
@@ -29,7 +31,7 @@ export const POST = route(async (req) => {
   if (!question) throw new HttpError(400, 'BAD_REQUEST', 'Question is required')
   if (question.length > 1000) question = question.slice(0, 1000)
 
-  logAudit(user.email, 'copilot.question', body.requestId ?? '-', question.slice(0, 160))
+  logAudit(user.email, 'copilot.question', body.requestId ?? '-', `Copilot question (${body.mode ?? 'chat'}, ${question.length} chars)`) // never log question text
   const action = body.mode ? null : suggestAction(question, user.role, snapshot)
   if (action) logAudit(user.email, 'copilot.action.suggested', action.requestId, action.label)
 

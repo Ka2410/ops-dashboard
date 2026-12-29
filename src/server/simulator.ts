@@ -65,7 +65,7 @@ function moveToward(from: Coords, to: Coords): Coords | null {
 }
 
 function dispatch(provider: Provider, request: ServiceRequest, now: string) {
-  const deliveries = [...store().requests.values()].filter((r) => r.status === 'completed' && r.provider?.id === provider.id).length + (provider.deliveriesToday ?? 0)
+  const deliveries = provider.deliveriesToday ?? 0
   const scored = rankProviders([provider], request, () => deliveries)[0]
   // Trip batching: a second nearby pending request rides along, ordered stops.
   const mate = [...store().requests.values()]
@@ -75,7 +75,7 @@ function dispatch(provider: Provider, request: ServiceRequest, now: string) {
   saveRequest(request, {
     status: 'accepted', acceptedAt: now,
     provider: { id: provider.id, name: provider.name },
-    dispatchReason: `Best score: ${scored.reason}`, batchId, batchStop: mate ? 1 : null,
+    dispatchReason: `Auto-dispatch score: ${scored.reason}`, batchId, batchStop: mate ? 1 : null,
     ...etaRange(scored.distanceKm + haversineKm(request.pickup, request.destination)),
   })
   if (mate) {
@@ -192,7 +192,7 @@ export function tick() {
         saveProvider(p, { phase: 'delivering', location: { ...job.pickup }, lastLocationAt: now })
         sim.pauseUntil.set(p.id, sim.ticks + 1)
       } else {
-        saveRequest(job, { status: 'completed', completedAt: now, proofCode: proofCodeFor(job.id) }) // delivered + proof code
+        saveRequest(job, { status: 'completed', completedAt: now, proofCode: proofCodeFor() }) // delivered + proof code
         const nextBatchId = (p.batchRequestIds ?? []).find((id) => store().requests.get(id)?.status === 'accepted')
         if (nextBatchId) {
           saveProvider(p, { status: 'busy', phase: 'to-pickup', activeRequestId: nextBatchId,

@@ -61,7 +61,7 @@ function seed(): Store {
   const counters: Record<RequestStatus, number> = { pending: 0, accepted: 0, completed: 0, cancelled: 0 }
   const minutesAgo = NEWEST_FIRST.map((status) => {
     const n = counters[status]++
-    return status === 'pending' ? 3 + n * 3 + (n % 3)
+    return status === 'pending' ? (n < 11 ? 3 + n * 2 : 32) // one visible SLA breach, rest believable
       : status === 'accepted' ? 14 + n * 7
       : status === 'completed' ? 70 + n * 38
       : 95 + n * 52
@@ -132,7 +132,7 @@ function seed(): Store {
       }
     }
   }
-  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + (Number(r.id.slice(4)) * 37) % 9000) }
+  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + Math.floor(Math.random() * 9000)) }
   providers[8].location = scatter(41)
   providers[9].location = scatter(47)
 

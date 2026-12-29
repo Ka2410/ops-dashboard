@@ -170,6 +170,39 @@ notifications, and KPIs all stay consistent without polling or refresh.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the state machine,
 sync protocol, and design decisions in depth.
 
+### Operations flow (who sends what to whom)
+
+Each request is one shipment: a **customer/merchant** (the name on the
+request) asks the company to move a parcel from a **pickup** point to a
+**destination** point in Cairo. There is no separate merchant portal in
+this assessment build — shipments enter three ways: the seeded day
+(36 requests, 10 couriers), the simulator's new arrivals every ~21–39s
+while the pending queue is below its cap, and `POST /api/requests`
+(Admin, validated Cairo coordinates) for a merchant-created shipment.
+
+```text
+pending ──assign (score)──▶ accepted/to-pickup ──arrive──▶ picked up
+   │                                                        │
+   └──cancel (Admin, pending only)──▶ cancelled             ▼
+                                              delivering ──arrive──▶ completed + proof code
+```
+
+- **Dispatch:** Admin "Assign Best Provider" or auto-dispatch picks a
+  courier by score (distance, ETA, load, deliveries-today fairness) —
+  never an offline/stale courier. A nearby second shipment may batch as
+  ordered stop 2 (capacity: 1 active + 1 batched, never more).
+- **Courier lifecycle:** available → to-pickup → delivering →
+  available, moving along real OSRM road routes on the map (straight-line
+  fallback offline). A stale courier freezes, raises an anomaly alert,
+  and Admin can reassign the whole trip; the freed courier recovers
+  offline first. Pending work beside idle couriers auto-dispatches, and
+  arrivals keep replenishing the queue, so the board never stalls.
+- **SLA & pricing:** pending over 30 min breaches SLA (risk from 22 min,
+  queue ordered risk-first). Price = zone base + road km × per-km rate
+  (Central/East/West Cairo zones, out-of-zone surcharge).
+- **Customer view:** `/track/:id` shows status, courier, ETA and
+  timeline only — no coordinates, customer data, or proof code.
+
 ## Permissions
 
 | Capability | Admin | Viewer |
@@ -199,6 +232,7 @@ verify the session, role, and request origin, and return
 | `POST` | `/api/auth/login` | Sign in, sets session cookie | Public |
 | `POST` | `/api/auth/logout` | Sign out | Signed in |
 | `GET` | `/api/auth/me` | Current user | Signed in |
+| `POST` | `/api/requests` | Create merchant shipment (priced, zoned, pending) | Admin |
 | `GET` | `/api/requests` | Search, status filter, sort, API pagination + page metadata | Signed in |
 | `GET` | `/api/requests/summary` | Status counts, KPI strip, SLA breaches | Signed in |
 | `GET` | `/api/requests/:id` | Request details | Signed in |

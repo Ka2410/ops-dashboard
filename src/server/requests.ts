@@ -35,6 +35,28 @@ export function listRequests(params: URLSearchParams) {
   }
 }
 
+const createSchema = z.object({
+  customerName: z.string().trim().min(2).max(80),
+  pickup: z.object({ lat: z.number().min(29.9).max(30.2), lng: z.number().min(31.1).max(31.4) }),
+  destination: z.object({ lat: z.number().min(29.9).max(30.2), lng: z.number().min(31.1).max(31.4) }),
+})
+/** Merchant/customer creates a shipment: priced, zoned, pending for dispatch. */
+export function createRequest(body: unknown, actor = 'admin@example.com') {
+  const parsed = createSchema.safeParse(body)
+  if (!parsed.success) throw new HttpError(400, 'INVALID_BODY', 'Customer name and Cairo pickup/destination coordinates are required')
+  const ids = [...store().requests.keys()].map((id) => Number(id.replace(/\D/g, '')))
+  const now = new Date().toISOString()
+  const pr = priceRequest(parsed.data, SERVICE_ZONES)
+  const request = { id: `REQ-${Math.max(1000, ...ids) + 1}`, ...parsed.data, provider: null,
+    status: 'pending' as const, createdAt: now, updatedAt: now, acceptedAt: null, pickedUpAt: null,
+    completedAt: null, cancelledAt: null, version: 1,
+    priceEgp: pr.priceEgp, zone: pr.zone, outOfZone: pr.outOfZone }
+  store().requests.set(request.id, request)
+  publish('request.updated', request)
+  logAudit(actor, 'create', request.id, `Created pending request for ${request.customerName} (${pr.zone}, EGP ${pr.priceEgp})`)
+  return request
+}
+
 export const SLA_MINUTES = 30
 export function summary() {
   const counts = { pending: 0, accepted: 0, completed: 0, cancelled: 0, slaBreaches: 0 }
@@ -80,8 +102,9 @@ export function cancelRequest(id: string, actor = 'admin@example.com') {
 // Admin-only (enforced in route). Score-based dispatch: distance, ETA,
 // load and deliveries-today fairness; reason is stored and audited.
 export function deliveriesOf(providerId: string) {
-  return [...store().requests.values()].filter((r) => r.status === 'completed' && r.provider?.id === providerId).length
-    + (store().providers.get(providerId)?.deliveriesToday ?? 0)
+  // deliveriesToday is the single counter (seeded, incremented on delivery);
+  // adding completed rows again would double-count fairness and reports.
+  return store().providers.get(providerId)?.deliveriesToday ?? 0
 }
 export function assignNearest(id: string, actor = 'admin@example.com') {
   const r = getRequest(id)
@@ -111,7 +134,8 @@ export function assignNearest(id: string, actor = 'admin@example.com') {
     const mateNext = { ...mate, status: 'accepted' as const, acceptedAt: now, updatedAt: now,
       provider: { id: provider.id, name: provider.name }, version: mate.version + 1,
       batchId, batchStop: 2,
-      dispatchReason: `Batched with ${id}: nearby pickup and destination, stop 2` }
+      dispatchReason: `Batched with ${id}: nearby pickup and destination, stop 2`,
+      ...etaRange(best.distanceKm + havKm(r.pickup, r.destination) + havKm(mate.pickup, mate.destination)) }
     store().requests.set(mate.id, mateNext)
     publish('request.updated', mateNext)
     logAudit(actor, 'batch', mate.id, `Batched with ${id} on ${provider.name} (stop 2)`)
@@ -163,6 +187,8 @@ export function reassignRequest(id: string, actor = 'admin@example.com') {
     store().providers.set(old.id, freed); publish('provider.updated', freed)
   }
   const busy = { ...best.provider, status: 'busy' as const, phase, activeRequestId: active.id,
+    // Picked-up parcel hands over at the old courier's location.
+    location: active.pickedUpAt && old ? { ...old.location } : best.provider.location,
     batchRequestIds: group.filter((x) => x.id !== active.id).map((x) => x.id),
     version: best.provider.version + 1 }
   store().providers.set(busy.id, busy)

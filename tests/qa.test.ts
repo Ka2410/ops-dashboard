@@ -80,3 +80,19 @@ it('an offline provider is never dispatched and recovers to available', () => {
   }
   expect(recovered).toBe(true)
 })
+
+it('merchant-created request starts pending, priced and zoned; invalid coords rejected', async () => {
+  const { createRequest } = await import('@/server/requests')
+  const r = createRequest({ customerName: 'Test Merchant', pickup: { lat: 30.05, lng: 31.24 }, destination: { lat: 30.07, lng: 31.28 } })
+  expect(r.status).toBe('pending'); expect(r.provider).toBeNull(); expect(r.priceEgp).toBeGreaterThan(0); expect(r.zone).toBeTruthy()
+  expect(() => createRequest({ customerName: 'X', pickup: { lat: 0, lng: 0 }, destination: { lat: 30.07, lng: 31.28 } })).toThrow()
+})
+
+it('deliveries counter is not double-counted in fairness/reports', async () => {
+  const { deliveriesOf } = await import('@/server/requests')
+  for (const p of store().providers.values()) expect(deliveriesOf(p.id)).toBe(p.deliveriesToday)
+})
+
+it('seed has at most one SLA breach beside available couriers', () => {
+  expect(summary().slaBreaches).toBeLessThanOrEqual(1)
+})
