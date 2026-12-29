@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useRef } from 'react'
+import { pickNewer } from '@/features/live/merge'
 import { api, ApiError } from '@/lib/api'
 import type { Role, ServiceRequest } from '@/shared/types'
 
@@ -9,7 +10,11 @@ export function Details({ id }: { id: string }) {
   const client = useQueryClient()
   const dialog = useRef<HTMLDialogElement>(null)
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
-  const request = useQuery({ queryKey: ['requests', 'detail', id], queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${id}`) })
+  const request = useQuery({ queryKey: ['requests', 'detail', id], queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${id}`),
+    structuralSharing: (old, next) => {
+      const a = old as { data: ServiceRequest } | undefined, b = next as { data: ServiceRequest }
+      return { data: pickNewer(a?.data, b.data) }
+    } })
   const cancel = useMutation({
     mutationFn: () => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
     // refresh after failure too: a 409 means our copy is stale

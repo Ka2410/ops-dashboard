@@ -13,3 +13,8 @@ export function createDeduper(limit = 500) {
     return true
   }
 }
+
+export function mergeList<T extends { id: string; version: number }>(current: T[] | undefined, incoming: T[]): T[] {
+  const old = new Map(current?.map((x) => [x.id, x]))
+  return incoming.map((x) => pickNewer(old.get(x.id), x))
+}

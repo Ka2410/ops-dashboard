@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { STATUSES } from '@/shared/types'
 import { HttpError } from './http'
 import { store } from './store'
+import { publish } from './bus'
 
 const querySchema = z.object({
   q: z.string().trim().max(100).default(''),
@@ -47,5 +48,6 @@ export function cancelRequest(id: string) {
   const now = new Date().toISOString()
   const next = { ...r, status: 'cancelled' as const, cancelledAt: now, updatedAt: now, version: r.version + 1 }
   store().requests.set(id, next)
+  publish('request.updated', next)
   return next
 }

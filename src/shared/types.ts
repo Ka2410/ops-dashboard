@@ -13,3 +13,7 @@ export type Provider = {
   id: string; name: string; status: 'available' | 'busy' | 'offline'
   location: Coords; lastLocationAt: string; version: number
 }
+export type LiveEvent = { eventId: string; epoch: string; occurredAt: string; entityId: string; version: number } & (
+  | { type: 'request.updated'; data: ServiceRequest }
+  | { type: 'provider.updated'; data: Provider }
+)

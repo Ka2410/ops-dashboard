@@ -22,7 +22,7 @@ export function route<C>(handler: (req: NextRequest, ctx: C) => Promise<NextResp
       res = NextResponse.json({ error: { code: err.code, message: err.message } }, { status: err.status })
     }
     res.headers.set('x-store-epoch', store().epoch)
-    res.headers.set('cache-control', 'no-store')
+    if (!res.headers.has('cache-control')) res.headers.set('cache-control', 'no-store')
     return res
   }
 }

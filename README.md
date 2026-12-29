@@ -4,9 +4,9 @@ Node 22.12+. `npm install`, then `npm run dev`. Checks: `npm test`, `npm run typ
 
 Test accounts (synthetic): `admin@example.com` / `Admin123!`, `viewer@example.com` / `Viewer123!`.
 
-Done: seeded store, roles, protected pages, REST API, dashboard table, details and cancellation, merge helpers, API and unit tests.
+Done: seeded store, roles, protected pages, REST API, dashboard, details, cancellation, SSE with simulator and resync, coordinate map (SVG, no tiles), API and unit tests.
 
-Not done yet: event stream and simulator, map, component and E2E tests, full security and architecture notes.
+Not done yet: component and E2E tests, full security and architecture notes.
 
 Limitations: single Node process; data resets on restart.
 
