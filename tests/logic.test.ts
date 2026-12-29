@@ -17,12 +17,17 @@ it('prices by distance and zone, flags out-of-zone', () => {
   const far = priceRequest({ pickup: { lat: 29.9, lng: 31.0 }, destination: { lat: 29.95, lng: 31.05 } } as never)
   expect(far.outOfZone).toBe(true)
 })
-it('ranks dispatch by score with load fairness and a reason', () => {
+it('ranks dispatch by distance, ETA and load only — deliveries today never scores', () => {
   const r = [...store().requests.values()].find((x) => x.status === 'pending')!
   const near = { ...[...store().providers.values()][0], location: r.pickup, activeRequestId: null }
   const farBusy = { ...near, id: 'PRV-X', location: { lat: r.pickup.lat + 0.05, lng: r.pickup.lng }, activeRequestId: 'REQ-1' }
-  const ranked = rankProviders([farBusy as never, near as never], r, () => 0)
+  const ranked = rankProviders([farBusy as never, near as never], r)
   expect(ranked[0].provider.id).toBe(near.id); expect(ranked[0].reason).toContain('available')
+  // Same spot/load, wildly different deliveries today: identical score.
+  const veteran = { ...near, id: 'PRV-VET', deliveriesToday: 99 }
+  const rookie = { ...near, id: 'PRV-NEW', deliveriesToday: 0 }
+  const tie = rankProviders([veteran as never, rookie as never], r)
+  expect(tie[0].score).toBe(tie[1].score); expect(tie[0].reason).not.toContain('deliveries')
 })
 it('SLA-risk pending jumps the queue', () => {
   const now = Date.now()

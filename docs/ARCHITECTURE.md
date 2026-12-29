@@ -59,10 +59,12 @@ scoring function. Each available, non-stale courier is ranked by:
 1. Distance to pickup (straight-line × road factor)
 2. ETA to pickup at city speed
 3. Current load
-4. Deliveries today (fairness — loaded couriers are penalised)
+
+Deliveries-today is shown in reports and the provider scorecard only;
+it never affects dispatch scoring.
 
 The winning reason is rendered for humans ("700 m away · ~3 min to
-pickup · available · 2 deliveries today"), shown in request details and
+pickup · available"), shown in request details and
 written to the audit log, so an operator can always answer "why this
 courier?".
 

@@ -100,19 +100,15 @@ export function cancelRequest(id: string, actor = 'admin@example.com') {
 }
 
 // Admin-only (enforced in route). Score-based dispatch: distance, ETA,
-// load and deliveries-today fairness; reason is stored and audited.
-export function deliveriesOf(providerId: string) {
-  // deliveriesToday is the single counter (seeded, incremented on delivery);
-  // adding completed rows again would double-count fairness and reports.
-  return store().providers.get(providerId)?.deliveriesToday ?? 0
-}
+// and current load only; reason is stored and audited. Deliveries-today
+// stays a report/scorecard stat and never affects who gets an order.
 export function assignNearest(id: string, actor = 'admin@example.com') {
   const r = getRequest(id)
   if (r.status !== 'pending') throw new HttpError(409, 'REQUEST_NOT_PENDING', `Request is already ${r.status}`)
   const freshAfter = Date.now() - 20_000
   const candidates = [...store().providers.values()]
     .filter((p) => p.status === 'available' && Date.parse(p.lastLocationAt) >= freshAfter)
-  const best = rankProviders(candidates, r, deliveriesOf)[0]
+  const best = rankProviders(candidates, r)[0]
   if (!best) throw new HttpError(409, 'NO_PROVIDER_AVAILABLE', 'All couriers are busy right now — auto-dispatch assigns the next free courier')
   const provider = best.provider
   const now = new Date().toISOString()
@@ -163,7 +159,7 @@ export function reassignRequest(id: string, actor = 'admin@example.com') {
   const freshAfter = Date.now() - 20_000
   const candidates = [...store().providers.values()]
     .filter((p) => p.status === 'available' && p.id !== r.provider!.id && Date.parse(p.lastLocationAt) >= freshAfter)
-  const best = rankProviders(candidates, active, deliveriesOf)[0]
+  const best = rankProviders(candidates, active)[0]
   if (!best) throw new HttpError(409, 'NO_PROVIDER_AVAILABLE', 'All couriers are busy right now — no replacement available yet')
   const now = new Date().toISOString()
   const phase = active.pickedUpAt ? 'delivering' as const : 'to-pickup' as const

@@ -65,8 +65,7 @@ function moveToward(from: Coords, to: Coords): Coords | null {
 }
 
 function dispatch(provider: Provider, request: ServiceRequest, now: string) {
-  const deliveries = provider.deliveriesToday ?? 0
-  const scored = rankProviders([provider], request, () => deliveries)[0]
+  const scored = rankProviders([provider], request)[0]
   // Trip batching: a second nearby pending request rides along, ordered stops.
   const mate = [...store().requests.values()]
     .filter((r) => r.status === 'pending' && r.id !== request.id && batchCompatible(request, r))

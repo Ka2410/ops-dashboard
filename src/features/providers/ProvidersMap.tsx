@@ -93,7 +93,7 @@ export function ProvidersMap() {
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[rgba(185,233,134,.45)] px-2 py-0.5 text-[11px] font-bold text-[#3f6212]">
-{(p.deliveriesToday ?? 0) + (requests.data?.data ?? []).filter(r=>r.status==='completed'&&r.provider?.id===p.id).length} deliveries today · ★ {(p.rating ?? 4.8).toFixed(1)}
+{p.deliveriesToday ?? 0} deliveries today · ★ {(p.rating ?? 4.8).toFixed(1)}
                   </span>
                   {job
                     ? <span className="rounded-full bg-[rgba(125,184,255,.30)] px-2 py-0.5 text-[11px] font-bold text-[#1d4fd0]">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>

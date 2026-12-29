@@ -55,7 +55,7 @@ mock API stand in so the frontend can be evaluated end to end.
   (OSRM, cached, curved fallback offline); hover previews a route without
   moving the camera.
 - **Score-based dispatch** — couriers ranked by distance, ETA to pickup,
-  current load, and deliveries-today fairness, with a human-readable
+  and current load, with a human-readable
   reason ("700 m away · ~3 min to pickup · available") shown in details
   and written to the audit log. Manual and automatic dispatch share the
   same logic and conflict guards.
@@ -188,7 +188,7 @@ pending ──assign (score)──▶ accepted/to-pickup ──arrive──▶ p
 ```
 
 - **Dispatch:** Admin "Assign Best Provider" or auto-dispatch picks a
-  courier by score (distance, ETA, load, deliveries-today fairness) —
+  courier by score (distance, ETA, load) —
   never an offline/stale courier. A nearby second shipment may batch as
   ordered stop 2 (capacity: 1 active + 1 batched, never more).
 - **Courier lifecycle:** available → to-pickup → delivering →

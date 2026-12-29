@@ -30,17 +30,18 @@ export function pendingPriority(a: ServiceRequest, b: ServiceRequest, now = Date
   return ra - rb || Date.parse(a.createdAt) - Date.parse(b.createdAt)
 }
 export type Scored = { provider: Provider; score: number; distanceKm: number; etaMinutes: number; reason: string }
-export function scoreProvider(p: Provider, r: ServiceRequest, deliveries: number): Scored {
+export function scoreProvider(p: Provider, r: ServiceRequest): Scored {
   const distanceKm = haversineKm(p.location, r.pickup)
   const etaMinutes = Math.max(2, Math.round(distanceKm * 1.3 / 28 * 60)) // ~28 km/h city speed
   const load = p.activeRequestId ? 1 : 0
-  // Lower is better: distance dominates, then ETA, load fairness, deliveries today.
-  const score = distanceKm * 10 + etaMinutes * 0.6 + load * 25 + deliveries * 1.5
-  const reason = `${distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(1)} km`} away · ~${etaMinutes} min to pickup · ${load ? 'carrying a shipment' : 'available'} · ${deliveries} deliveries today`
+  // Lower is better: distance, ETA to pickup, and current load only.
+  // Deliveries-today is a report/scorecard stat, never a scoring input.
+  const score = distanceKm * 10 + etaMinutes * 0.6 + load * 25
+  const reason = `${distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(1)} km`} away · ~${etaMinutes} min to pickup · ${load ? 'carrying a shipment' : 'available'}`
   return { provider: p, score, distanceKm, etaMinutes, reason }
 }
-export function rankProviders(providers: Provider[], r: ServiceRequest, deliveriesOf: (id: string) => number) {
-  return providers.map((p) => scoreProvider(p, r, deliveriesOf(p.id))).sort((a, b) => a.score - b.score)
+export function rankProviders(providers: Provider[], r: ServiceRequest) {
+  return providers.map((p) => scoreProvider(p, r)).sort((a, b) => a.score - b.score)
 }
 /** ETA with confidence range from remaining road distance + observed speed. */
 export function etaRange(remainingKm: number, speedKmh = 28) {
