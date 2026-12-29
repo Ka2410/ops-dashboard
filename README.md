@@ -19,7 +19,9 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-37_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-42_passing-6e9f18?logo=vitest&logoColor=white)
+
+![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
 Built for technical assessment **FE-ASMT-001**. All data is synthetic;
 there is no production backend — a deterministic simulator and in-memory
@@ -31,6 +33,7 @@ mock API stand in so the frontend can be evaluated end to end.
 
 ## Table of contents
 
+- [Visual tour](#visual-tour)
 - [Highlights](#highlights)
 - [Quick start](#quick-start)
 - [Test accounts](#test-accounts)
@@ -46,6 +49,69 @@ mock API stand in so the frontend can be evaluated end to end.
 - [Limitations](#limitations)
 - [Roadmap](#roadmap)
 - [AI-assisted development disclosure](#ai-assisted-development-disclosure)
+
+## Visual tour
+
+Real screenshots of the running app (synthetic seed data). Each screen
+maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
+
+| Screen | Requirement it proves |
+| --- | --- |
+| [Welcome](#1-welcome--onboarding) | First-visit experience, skippable intro |
+| [Login](#2-login--roles) | Seeded Admin/Viewer accounts, protected routes |
+| [Board light](#3-live-board--light) | Summary, searchable/filterable requests, live provider map |
+| [Board dark](#4-live-board--dark) | Theme system, same live data |
+| [Request details](#5-request-details--admin-actions) | Coordinates, provider, timestamps, Admin-only cancel/assign |
+| [Providers](#6-providers--live-map) | ≥5 providers, status + last location, live marker updates |
+| [All requests](#7-all-requests--table) | Sortable table, API-side pagination, 30+ seeded requests |
+| [Audit log](#8-audit-log--admin-only) | Admin-only accountability (Viewer gets `403`) |
+| [Mobile](#9-mobile--board--providers) | Responsive layouts, bottom-sheet board, tab bar |
+| [Customer tracking](#10-customer-tracking--public) | Public status page with no sensitive fields |
+
+### 1. Welcome — onboarding
+![Welcome onboarding with live route stage](docs/screenshots/01-welcome.jpg)
+*Three-slide live intro, shown once and skippable — the product explains itself before login.*
+
+### 2. Login — roles
+![Login with demo Admin and Viewer accounts](docs/screenshots/02-login.jpg)
+*Seeded Operations Admin and Read-only Viewer; expired sessions return here, transient errors do not.*
+
+### 3. Live board — light
+![Request board beside live Cairo map, light theme](docs/screenshots/03-board-light.jpg)
+*Mixed-by-time request cards with SLA bars beside the live provider map; hover previews a route without moving the camera.*
+
+### 4. Live board — dark
+![Request board beside live map, dark theme](docs/screenshots/04-board-dark.jpg)
+*Same live board in the dark glass theme; status colours stay meaningful in both.*
+
+### 5. Request details — Admin actions
+![Request details with route, timeline, assign and cancel](docs/screenshots/06-request-details.jpg)
+*Pickup/destination coordinates, provider, timestamps, price, timeline — Assign Best Provider and Cancel are Admin-only and enforced by the API.*
+
+### 6. Providers — live map
+![Providers page with map, scorecards and daily summary](docs/screenshots/07-providers.jpg)
+*Ten couriers with status and last-location freshness, moving along real road routes; stale couriers raise alerts.*
+
+### 7. All requests — table
+![All requests table with KPI strip and pagination](docs/screenshots/08-all-requests.jpg)
+*Searchable, sortable, status-filterable TanStack Table with API-side pagination over 36+ seeded requests.*
+
+### 8. Audit log — Admin only
+![Admin audit log](docs/screenshots/09-audit-log.jpg)
+*Every assignment, cancellation, reassignment and Copilot action recorded with its reason.*
+
+### 9. Mobile — board & providers
+<p align="center">
+  <img src="docs/screenshots/10-mobile-board.jpg" width="300" alt="Mobile board with bottom sheet and tab bar" />
+  <img src="docs/screenshots/11-mobile-providers.jpg" width="300" alt="Mobile providers sheet over map" />
+</p>
+
+*Map-first mobile: draggable bottom sheet, tab bar with safe-area padding, 44px touch targets.*
+
+### 10. Customer tracking — public
+![Public customer tracking page](docs/screenshots/12-customer-tracking.jpg)
+*Status, courier and ETA timeline for the customer — no coordinates, proof code, or personal data.*
+
 
 ## Highlights
 
@@ -86,7 +152,7 @@ mock API stand in so the frontend can be evaluated end to end.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 37 Vitest tests (API rules, merge/dedupe, simulator invariants,
+- 42 Vitest tests (API rules, merge/dedupe, simulator invariants,
   pricing/dispatch logic, components) plus Playwright critical flows.
 
 ## Quick start
@@ -130,7 +196,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (37 tests) |
+| `npm run test` | Vitest suite (42 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -270,8 +336,9 @@ coordinates).
   `SameSite=Lax`, `Secure` in production, 12 h sliding TTL). The signing
   secret comes from `SESSION_SECRET`; a documented dev-only fallback keeps
   local runs and the demo zero-setup, so **production must set a real
-  `SESSION_SECRET`** (long random value, never committed). Tampered or
-  expired tokens are rejected, and the role is re-checked against the
+  `SESSION_SECRET`** (long random value, never committed). The client confirms expiry twice via `/api/auth/me` before
+  redirecting, so one transient `401` never bounces a signed-in user.
+  Tampered or expired tokens are rejected, and the role is re-checked against the
   account record. Logout clears the cookie; a copied token remains valid
   until expiry (no server-side revocation list in this mock).
 - Mutations verify `Origin` against `Host` (CSRF defense for this cookie
@@ -286,7 +353,7 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 37 tests
+npm test                          # Vitest — 42 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows

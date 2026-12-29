@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { LiveEvent, Provider, ServiceRequest } from '@/shared/types'
 import { createDeduper, pickNewer } from './merge'
+import { confirmSessionExpiredOnce } from '@/lib/session-guard'
 
 export type LiveState = 'connecting' | 'live' | 'reconnecting' | 'offline'
 type State = LiveState
@@ -55,9 +56,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       close()
       if (stopped) return
       setState(navigator.onLine && attempts < 3 ? 'reconnecting' : 'offline')
-      const res = await fetch('/api/auth/me').catch(() => null)
+      if (await confirmSessionExpiredOnce('/api/events (SSE)')) {
+        if (!stopped) location.assign('/login?reason=expired')
+        return
+      }
       if (stopped) return
-      if (res?.status === 401) return location.assign('/login?reason=expired')
       clearTimeout(retry)
       retry = setTimeout(connect, [1, 2, 4, 8, 15][Math.min(attempts++, 4)] * 1000)
     }
