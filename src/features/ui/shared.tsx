@@ -11,7 +11,7 @@ export const STATUS_STYLE: Record<RequestStatus, { dot: string; bg: string; text
 export function StatusBadge({ status }: { status: RequestStatus }) {
   const s = STATUS_STYLE[status]
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
+    <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
       style={{ background: s.bg, color: s.text }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />{status}
     </span>
@@ -24,7 +24,7 @@ export function ProviderBadge({ status, stale, phase }: { status: Provider['stat
     offline: { dot: '#8a8f98', bg: 'rgba(203,213,225,.45)', text: '#55606e' },
   }[status]
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
+    <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
       style={{ background: map.bg, color: map.text }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: map.dot }} />
       {stale || phase === 'offline' ? 'Stale / offline' : phase === 'to-pickup' ? 'To pickup' : phase === 'delivering' ? 'Delivering' : status}
@@ -82,7 +82,7 @@ export function ProviderAvatar({ id, name, size = 40 }: { id: string; name: stri
 }
 export function ReadOnlyPill() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(247,209,84,.38)] px-3 py-1 text-xs font-bold text-[#7a5b00]"
+    <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(247,209,84,.38)] px-3 py-1 text-xs font-bold text-[#7a5b00]"
       title="Read-only viewer: you can view everything, but only an operations admin can cancel a pending request">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
       Read-only

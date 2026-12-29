@@ -94,7 +94,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     queryKey: ['requests', 'summary'],
     queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number } }>('/api/requests/summary'),
   })
-  const boardParams = new URLSearchParams({ pageSize: '30', sort: 'createdAt', order: 'desc' })
+  const boardParams = new URLSearchParams({ pageSize: '30', sort: statusFilter === 'pending' ? 'priority' : 'createdAt', order: 'desc' })
   if (query) boardParams.set('q', query)
   if (statusFilter) boardParams.set('status', statusFilter)
   const board = useQuery({
@@ -171,6 +171,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }) },
   })
 
+  const reassign = useMutation({
+    mutationFn: (id: string) => api<{ data: ServiceRequest }>(`/api/requests/${id}/reassign`, { method: 'POST' }),
+    onSuccess: (res) => pushToast(`${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`),
+    onError: (e) => pushToast(e.message, false),
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }) },
+  })
+
   const exportCsv = async () => {
     const params = new URLSearchParams({ pageSize: '50', sort: sorting[0].id, order: sorting[0].desc ? 'desc' : 'asc' })
     if (query) params.set('q', query)
@@ -220,21 +227,21 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
       {/* ===== Routex main screen ===== */}
       {view === 'board' && (<section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
         {/* Floating board card */}
-        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] border border-(--border)/60 lg:w-[392px]">
+        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] lg:w-[384px]">
           <div className="px-5 pt-6 pb-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[20px] font-bold tracking-tight">Request Board</h1>
+              <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request Board</h1>
               {isViewer && <ReadOnlyPill />}
               <span className="ml-auto text-xs font-medium text-(--muted)"><CountUp value={board.data?.meta.total} /> requests</span>
             </div>
             {isViewer && (
-              <p className="mt-1.5 text-xs text-(--muted)">You can view the board, table, details and live map. Only an operations admin can cancel a pending request.</p>
+              <p className="mt-2 text-xs text-(--muted)">You can view the board, table, details and live map. Only an operations admin can cancel a pending request.</p>
             )}
             <div className="mt-4 flex items-center gap-2">
               <label className="relative flex-1">
                 <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
                 <input ref={searchRef} aria-label="Search requests" placeholder="Search  (Ctrl+K)" defaultValue={query} maxLength={100}
-                  className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
+                  className="h-11 w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
                   onChange={(e) => {
                     const q = e.target.value
                     clearTimeout(timer.current)
@@ -242,24 +249,24 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   }} />
                 {query && (
                   <button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
-                    className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
-                    <X size={13} />
+                    className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
+                    <X size={14} />
                   </button>
                 )}
               </label>
               <button type="button" aria-label="Toggle status filters" aria-expanded={showChips}
                 onClick={() => setShowChips((v) => !v)}
-                className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-(--accent) ${showChips ? 'bg-(--chip) text-(--text)' : 'bg-(--chip) text-(--muted) hover:text-(--text)'}`}>
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-(--accent) ${showChips ? 'bg-(--chip) text-(--text)' : 'bg-(--chip) text-(--muted) hover:text-(--text)'}`}>
                 <SlidersHorizontal size={16} />
               </button>
             </div>
-            {showChips && (<div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+            {showChips && (<div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
               {STATUSES.map((s) => {
                 const active = statusFilter === s
                 return (
                   <button key={s} type="button" aria-pressed={active}
                     onClick={() => setParams({ status: active ? '' : s })}
-                    className={`inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                    className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${
                       active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
                     {s}{active && <X size={12} aria-hidden />}
                   </button>
@@ -284,13 +291,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               if (next) { setHoveredId(next.id); selectRequest(next) }
             }}>
             {(board.isError || providers.isError) && (
-              <p role="alert" className="rounded-2xl bg-(--card) p-4 text-sm">Could not load data.{' '}
+              <p role="alert" className="rounded-[20px] bg-(--card) p-4 text-sm">Could not load data.{' '}
                 <button className="font-semibold text-(--accent) hover:underline" onClick={retry}>Retry</button></p>
             )}
             {board.isPending && (
               <div role="status" aria-label="Loading requests" className="flex flex-col gap-3">
                 {[0,1,2].map((i) => (
-                  <div key={i} className="rounded-[18px] border border-(--border) bg-(--card) p-4">
+                  <div key={i} className="rounded-[20px] border border-(--border) bg-(--card) p-4">
                     <div className="skeleton h-4 w-24 rounded-full" />
                     <div className="skeleton mt-4 h-3.5 w-full rounded-full" />
                     <div className="skeleton mt-4 h-10 rounded-full" />
@@ -299,11 +306,11 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </div>
             )}
             {board.data?.data.length === 0 && (
-              <div className="pop-in rounded-[22px] border border-dashed border-(--border) bg-(--card) p-8 text-center">
+              <div className="pop-in rounded-[20px] border border-dashed border-(--border) bg-(--card) p-8 text-center">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent)"><Inbox size={26} aria-hidden /></span>
                 <p className="mt-3 font-semibold">No matching requests</p>
                 <p className="mt-1 text-sm text-(--muted)">Try a different search or status filter.</p>
-                <button type="button" onClick={clearFilters} className="btn-primary mt-4 rounded-full px-5 py-2.5 text-sm font-semibold text-white">Clear filters</button>
+                <button type="button" onClick={clearFilters} className="btn-primary mt-4 rounded-full px-5 py-2 text-sm font-semibold text-white">Clear filters</button>
               </div>
             )}
             <ul className="flex flex-col gap-3">
@@ -316,15 +323,15 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                       onMouseEnter={() => setHoveredId(r.id)} onMouseLeave={() => setHoveredId(null)}
                       className={`card-lift rise-in relative cursor-pointer overflow-hidden rounded-[20px] border bg-(--card) p-4 shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] ${
                         flash[r.id] ? 'card-flash' : ''} ${
-                        isSel ? 'border-(--accent)/60 ring-2 ring-(--accent)/15' : hoveredId === r.id ? 'border-(--accent)/40' : 'border-(--border)'}`}>
+                        isSel ? 'border-(--accent)/50 shadow-[inset_0_0_0_1px_rgba(47,107,255,.35),0_14px_34px_rgba(47,107,255,.14)]' : hoveredId === r.id ? 'border-(--accent)/40' : 'border-(--border)'}`}>
                       {isSel && <span className="absolute inset-y-2 left-0 w-[5px] rounded-r-full bg-(--accent)" aria-hidden />}
                       <div className="flex items-start justify-between gap-3">
                         <span className="flex items-center gap-2 text-xs font-medium text-(--muted)">
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-(--chip) text-(--muted)"><Box size={13} aria-hidden /></span>
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-(--chip) text-(--muted)"><Box size={14} aria-hidden /></span>
                           {r.id}
                         </span>
                         <span className="text-right">
-                          <span className="text-[19px] leading-none font-bold tracking-tight capitalize" style={{ color: STATUS_STYLE[r.status].text }}>
+                          <span className="text-[20px] leading-none font-bold tracking-tight capitalize" style={{ color: STATUS_STYLE[r.status].text }}>
                             {r.status}
                           </span>
                           <span className="mt-1 block text-[11px] text-(--muted)">
@@ -337,8 +344,8 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                             </span>
                           )}
                           {r.status === 'pending' && now - Date.parse(r.createdAt) > 30 * 60_000 && (
-                            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-red-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-red-600">
-                              <TriangleAlert size={11} aria-hidden /> SLA breach
+                            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-red-500/12 px-2 py-0.5 text-[10.5px] font-bold text-red-600">
+                              <TriangleAlert size={12} aria-hidden /> SLA breach
                             </span>
                           )}
                         </span>
@@ -360,7 +367,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                         </span>
                       </div>
                       <button type="button" onClick={(e) => { e.stopPropagation(); selectRequest(r) }}
-                        className="btn-primary mt-3.5 h-10 w-full rounded-full text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                        className="btn-primary mt-4 h-10 w-full rounded-full text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
                         View Details
                       </button>
                     </article>
@@ -386,10 +393,10 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
  />
             <button type="button" onClick={() => setPresenting(v=>!v)} aria-label={presenting?'Exit presentation mode':'Presentation mode: map full width'}
-              className="capsule absolute right-4 bottom-24 z-[600] flex h-11 w-11 items-center justify-center rounded-[15px] transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
-              {presenting ? <Minimize size={17} aria-hidden /> : <Maximize size={17} aria-hidden />}
+              className="capsule absolute right-4 bottom-24 z-[600] flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              {presenting ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}
             </button>
-            {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-3.5 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
+            {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-4 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
             <div aria-live="polite" className={`capsule pointer-events-none absolute top-4 left-1/2 z-[600] flex -translate-x-1/2 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
               island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
               <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden />
@@ -408,28 +415,28 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             <article aria-label={`Details for ${selected.id}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
                 <span>Request ID: <strong className="text-(--text)">{selected.id}</strong></span>
-                <button type="button" aria-label="Copy request ID" className="rounded p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"
+                <button type="button" aria-label="Copy request ID" className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"
                   onClick={() => { navigator.clipboard?.writeText(selected.id); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
-                  {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                  {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
                 </button>
                 <span className="ml-auto"><StatusBadge status={selected.status} /></span>
                 <button type="button" aria-label={detailsOpen ? 'Collapse details' : 'Expand details'} aria-expanded={detailsOpen}
                   onClick={() => setDetailsOpen((v) => !v)}
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
-                  {detailsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  {detailsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
                 <button type="button" aria-label="Close details" onClick={closeDetails}
                   className="rounded-full p-1 hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
               </header>
               {detailsOpen && (<>
-              <h2 className="mt-3 text-[27px] leading-tight font-extrabold tracking-tight">{selected.customerName}</h2>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <h2 className="mt-3 text-[28px] leading-8 font-extrabold tracking-[-0.02em]">{selected.customerName}</h2>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StatusBadge status={selected.status} />
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(247,209,84,.35)] px-3 py-1 text-xs font-bold text-[#7a5b00]">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(247,209,84,.35)] px-3 py-1 text-xs font-bold text-[#7a5b00]">
                   {selected.status === 'pending' ? `Waiting ${waitingLabel(selected.createdAt, now)}` : `Updated ${relativeTime(selected.updatedAt, now)}`}
                 </span>
                 {selected.provider && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(125,184,255,.30)] px-3 py-1 text-xs font-bold text-[#1d4fd0]">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(125,184,255,.30)] px-3 py-1 text-xs font-bold text-[#1d4fd0]">
                     {selected.provider.name}
                   </span>
                 )}
@@ -441,7 +448,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   [selected.status === 'pending' ? waitingLabel(selected.createdAt, now) : waitingLabel(selected.createdAt, Date.parse(selected.updatedAt)), selected.status === 'pending' ? 'Waiting' : 'Duration'],
                   [relativeTime(selected.createdAt, now).replace(' ago', ''), 'Created ago'],
                 ] as [React.ReactNode, string][]).map(([value, label]) => (
-                  <div key={label} className="rounded-[16px] bg-(--chip)/70 px-1.5 py-2.5">
+                  <div key={label} className="rounded-[20px] bg-(--chip)/70 px-1.5 py-2">
                     <span className="stat-value block">{value}</span>
                     <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
                   </div>
@@ -452,19 +459,27 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   ['Pickup', `${fmtDate(selected.createdAt)} · ${relativeTime(selected.createdAt, now)}`, coords(selected.pickup)],
                   ['Destination', fmtDate(selected.updatedAt), coords(selected.destination)],
                 ].map(([label, value, sub]) => (
-                  <div key={label} className="border-b border-(--border) py-[9px]">
+                  <div key={label} className="border-b border-(--border) py-2">
                     <dt className="text-[11px] text-(--muted)">{label}</dt>
                     <dd className="mt-0.5 text-[13.5px] font-semibold">{value}
                       {sub && <span className="block text-[12.5px] font-medium text-(--text)/75">{sub}</span>}</dd>
                   </div>
                 ))}
-                <div className="flex items-center gap-2 py-[9px]">
+                <div className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
                     <dt className="text-[11px] text-(--muted)">Provider</dt>
                     <dd className="mt-0.5 truncate text-[13.5px] font-semibold">{selected.provider?.name ?? 'Not assigned yet'}</dd>
                   </div>
                 </div>
               </dl>
+              <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
+                {selected.priceEgp != null && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Price <strong>EGP {selected.priceEgp}</strong> · {selected.zone}{selected.outOfZone ? ' (out-of-zone rate)' : ''}</p>}
+                {selected.etaLow != null && selected.status === 'accepted' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">ETA <strong>{selected.etaLow}–{selected.etaHigh} min</strong>{selected.etaHigh && selected.etaHigh > 35 ? ' · delay risk, customer notified early' : ''}</p>}
+                {selected.dispatchReason && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Why this courier: {selected.dispatchReason}</p>}
+                {selected.batchId && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Batched trip {selected.batchId} · stop {selected.batchStop}</p>}
+                {selected.proofCode && selected.status === 'completed' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Proof of delivery code <strong>{selected.proofCode}</strong></p>}
+                <a href={`/track/${selected.id}`} target="_blank" rel="noreferrer" className="rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>
+              </div>
               <ol className="mt-5 flex flex-col" aria-label="Request timeline">
                 {[
                   { label: 'Created', at: selected.createdAt, done: true },
@@ -485,23 +500,29 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                 ))}
               </ol>
               {selected.provider && (() => { const cp = providers.data?.data.find(p=>p.id===selected.provider!.id); return cp ? (
-                <p className="mt-2 rounded-2xl bg-(--chip)/70 px-4 py-2.5 text-xs font-medium">Courier now: <strong>{cp.phase === 'to-pickup' ? 'heading to pickup' : cp.phase === 'delivering' ? 'delivering to destination' : cp.phase}</strong> · updated {relativeTime(cp.lastLocationAt, now)}</p>
+                <p className="mt-2 rounded-[20px] bg-(--chip)/70 px-4 py-2 text-xs font-medium">Courier now: <strong>{cp.phase === 'to-pickup' ? 'heading to pickup' : cp.phase === 'delivering' ? 'delivering to destination' : cp.phase}</strong> · updated {relativeTime(cp.lastLocationAt, now)}</p>
               ) : null })()}
-              {(cancel.error || assign.error) && <p role="alert" className="mt-2 text-sm text-red-600">{(cancel.error ?? assign.error)?.message}</p>}
+              {(cancel.error || assign.error || reassign.error) && <p role="alert" className="mt-2 text-sm text-red-600">{(cancel.error ?? assign.error ?? reassign.error)?.message}</p>}
               <div className="mt-4 flex flex-col gap-2">
                 {isAdmin && selected.status === 'pending' && (<>
                   <button type="button" disabled={assign.isPending} onClick={() => { assign.reset(); assign.mutate(selected.id) }}
                     className="btn-primary flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
-                    <UserPlus size={16} aria-hidden /> {assign.isPending ? 'Assigning…' : 'Assign Nearest Provider'}
+                    <UserPlus size={16} aria-hidden /> {assign.isPending ? 'Assigning…' : 'Assign Best Provider'}
                   </button>
                   <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
                     className="w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
                     Cancel Request
                   </button>
                 </>)}
+                {isAdmin && selected.status === 'accepted' && (
+                  <button type="button" disabled={reassign.isPending} onClick={() => { reassign.reset(); reassign.mutate(selected.id) }}
+                    className="w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-(--accent)">
+                    {reassign.isPending ? 'Transferring…' : 'Reassign to best replacement'}
+                  </button>
+                )}
                 {isViewer && (
-                  <p className="rounded-2xl bg-(--chip) px-4 py-3 text-center text-xs text-(--muted)">
-                    Read-only: only an operations admin can assign or cancel a pending request.
+                  <p className="rounded-[20px] bg-(--chip) px-4 py-3 text-center text-xs text-(--muted)">
+                    Read-only: only an operations admin can assign, reassign or cancel a request.
                   </p>
                 )}
               </div>
@@ -517,9 +538,9 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               </header>
               <div className="mt-3 flex items-center gap-3">
                 <ProviderAvatar id={liveProvider.id} name={liveProvider.name} size={52} />
-                <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{liveProvider.name}</h2>
+                <h2 className="text-[24px] leading-7 font-extrabold tracking-[-0.02em]">{liveProvider.name}</h2>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <ProviderBadge status={liveProvider.status} stale={now - Date.parse(liveProvider.lastLocationAt) > 15_000} phase={liveProvider.phase} />
                 <span className="inline-flex items-center rounded-full bg-[rgba(185,233,134,.45)] px-3 py-1 text-xs font-bold text-[#3f6212]">
                   Updated {relativeTime(liveProvider.lastLocationAt, now)}
@@ -532,7 +553,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   [relativeTime(liveProvider.lastLocationAt, now).replace(' ago', ''), 'Last update'],
                   [liveProvider.status, 'Status'],
                 ].map(([value, label]) => (
-                  <div key={label} className="rounded-[16px] bg-(--chip)/70 px-1.5 py-2.5">
+                  <div key={label} className="rounded-[20px] bg-(--chip)/70 px-1.5 py-2">
                     <span className="stat-value block capitalize">{value}</span>
                     <span className="mt-1 block text-[10.5px] font-medium text-(--muted)">{label}</span>
                   </div>
@@ -544,7 +565,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                   ...(liveProvider.status === 'busy'
                     ? [['Heading to', (() => { const job = boardRows.find((r) => r.status === 'accepted' && r.provider?.id === liveProvider.id); return job ? (liveProvider.phase === 'to-pickup' ? `${job.id} pickup · ${coords(job.pickup)}` : `${job.id} destination · ${coords(job.destination)}`) : '—' })()]]
                     : [])].map(([label, value]) => (
-                  <div key={label} className="border-b border-(--border) py-2.5 last:border-0">
+                  <div key={label} className="border-b border-(--border) py-2 last:border-0">
                     <dt className="text-[11px] text-(--muted)">{label}</dt>
                     <dd className="mt-0.5 font-semibold">{value}</dd>
                   </div>
@@ -559,11 +580,11 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
 
       {/* ===== Summary + full table (own page: /requests) ===== */}
       {view === 'table' && (<section id="table" className="px-3 py-4 pb-24 lg:px-4 lg:pl-1 lg:pb-6" aria-label="All requests">
-        <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] border border-(--border)/60 px-4 py-6 sm:px-6">
+        <div className="glass-panel pop-in mx-auto w-full max-w-7xl rounded-[28px] px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold tracking-tight">All Requests</h2>{isViewer && <ReadOnlyPill />}
+            <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">All Requests</h2>{isViewer && <ReadOnlyPill />}
             <span className="ml-auto flex gap-2">
-              <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
                 <Download size={14} aria-hidden /> Export CSV
               </button>
               <button type="button" aria-label="Keyboard shortcuts" onClick={() => helpDialog.current?.showModal()} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--secondary) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
@@ -575,17 +596,17 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             <label className="relative min-w-[240px] flex-1">
               <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
               <input aria-label="Search all requests" placeholder="Search ID, customer, status…" defaultValue={query} maxLength={100}
-                className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
+                className="h-11 w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
                 onChange={(e) => { const q = e.target.value; clearTimeout(timer.current); timer.current = setTimeout(() => setParams({ q }), 300) }} />
               {query && (<button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
-                className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={13} /></button>)}
+                className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={14} /></button>)}
             </label>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
               {STATUSES.map((s) => {
                 const active = statusFilter === s
                 return (
                   <button key={s} type="button" aria-pressed={active} onClick={() => setParams({ status: active ? '' : s })}
-                    className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
+                    className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium capitalize transition focus-visible:outline-2 focus-visible:outline-(--accent) ${active ? 'border-(--accent) bg-(--accent)/10 text-(--accent)' : 'border-(--border) bg-(--card) text-(--muted) hover:text-(--text)'}`}>
                     {s}{active && <X size={12} aria-hidden />}
                   </button>
                 )
@@ -599,9 +620,9 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               { label: 'Avg waiting (pending)', value: boardRows.filter(r=>r.status==='pending').length ? Math.round(boardRows.filter(r=>r.status==='pending').reduce((a,r)=>a+(now-Date.parse(r.createdAt))/60000,0)/boardRows.filter(r=>r.status==='pending').length) : 0, suffix: ' min' },
               { label: 'SLA compliance', value: counts.data ? Math.max(0, Math.round(100*(1-(counts.data.data.slaBreaches/Math.max(1,counts.data.data.pending+counts.data.data.completed))))) : undefined, suffix: '%' },
             ].map(k => (
-              <div key={k.label} className="rounded-[18px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card)">
+              <div key={k.label} className="rounded-[20px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card)">
                 <span className="block text-[11px] font-semibold tracking-wide text-(--muted) uppercase">{k.label}</span>
-                <span className="mt-1.5 block text-[28px] leading-none font-extrabold tracking-tight"><CountUp value={k.value} />{k.suffix}</span>
+                <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-tight"><CountUp value={k.value} />{k.suffix}</span>
                 {k.suffix === '%' && (
                   <span className="sla-track mt-3 block" role="progressbar" aria-label="SLA compliance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={k.value ?? 0}>
                     <span className={`sla-fill block ${(k.value ?? 100) < 70 ? 'bad' : (k.value ?? 100) < 90 ? 'warn' : ''}`} style={{ width: `${k.value ?? 0}%` }} />
@@ -614,16 +635,16 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             {STATUSES.map((s) => (
               <button key={s} type="button" onClick={() => setParams({ status: statusFilter === s ? '' : s })}
                 aria-pressed={statusFilter === s}
-                className={`rounded-[18px] border bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                className={`rounded-[20px] border bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent) ${
                   statusFilter === s ? 'border-(--accent)/60' : 'border-(--border)'}`}>
                 <StatusBadge status={s} />
-                <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data[s]} /></span>
+                <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data[s]} /></span>
               </button>
             ))}
             <button type="button" onClick={() => setParams({ status: 'pending' })} aria-pressed={statusFilter === 'pending'}
-              className="rounded-[18px] border border-red-500/30 bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
-              <span className="mt-2 block text-[30px] leading-none font-bold tracking-tight"><CountUp value={counts.data?.data.slaBreaches} /></span>
+              className="rounded-[20px] border border-red-500/30 bg-(--card) p-4 text-left shadow-(--shadow-card) transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <span className="inline-flex items-center gap-2 rounded-full bg-red-500/12 px-3 py-1 text-xs font-bold text-red-600"><TriangleAlert size={12} aria-hidden /> SLA breaches</span>
+              <span className="mt-2 block text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums"><CountUp value={counts.data?.data.slaBreaches} /></span>
               <span className="mt-1 block text-[11px] text-(--muted)">pending over 30 min</span>
               <span className="sla-track mt-3 block" aria-hidden>
                 <span className="sla-fill bad block" style={{ width: `${counts.data ? Math.min(100, (counts.data.data.slaBreaches / Math.max(1, counts.data.data.pending)) * 100) : 0}%` }} />
@@ -632,17 +653,17 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           </div>
 
           {(list.isError || counts.isError) && (
-            <p role="alert" className="mt-4 rounded-2xl bg-(--card) p-4 text-sm">Could not load data.{' '}
+            <p role="alert" className="mt-4 rounded-[20px] bg-(--card) p-4 text-sm">Could not load data.{' '}
               <button className="font-semibold text-(--accent) hover:underline" onClick={retry}>Retry</button></p>
           )}
           {list.isPending && <p role="status" className="mt-4 text-sm text-(--muted)">Loading…</p>}
           {list.data?.data.length === 0 && (
-            <div className="mt-4 rounded-2xl bg-(--card) p-8 text-center">
+            <div className="mt-4 rounded-[20px] bg-(--card) p-8 text-center">
               <p className="font-medium">No matching requests.</p>
               <button type="button" onClick={clearFilters} className="mt-2 text-sm font-semibold text-(--accent) hover:underline">Clear filters</button>
             </div>
           )}
-          <div className="nice-scroll mt-4 overflow-x-auto rounded-[18px] border border-(--border) bg-(--card) shadow-(--shadow-card)">
+          <div className="nice-scroll mt-4 overflow-x-auto rounded-[20px] border border-(--border) bg-(--card) shadow-(--shadow-card)">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
                 {table.getHeaderGroups().map((g) => (
@@ -678,12 +699,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           <nav className="mt-4 flex items-center gap-3" aria-label="Pagination">
             <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
               className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
-              <ChevronLeft size={15} aria-hidden /> Previous
+              <ChevronLeft size={16} aria-hidden /> Previous
             </button>
             <span className="text-sm text-(--muted)">Page {page} of {totalPages ?? '…'}</span>
             <button type="button" disabled={!totalPages || page >= totalPages} onClick={() => setParams({ page: String(page + 1) })}
               className="inline-flex items-center gap-1 rounded-full bg-(--secondary) px-4 py-2 text-sm font-semibold transition enabled:hover:opacity-80 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--accent)">
-              Next <ChevronRight size={15} aria-hidden />
+              Next <ChevronRight size={16} aria-hidden />
             </button>
           </nav>
         </div>
@@ -697,7 +718,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                        ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>{clearTimeout(closeTimer.current);setClosing(false);setSelectedProvider(p);setSelectedId(null);setDetailsOpen(true)}}))]
         return (
         <div className="fixed inset-0 z-[800] flex items-start justify-center bg-black/45 p-4 pt-[12vh] backdrop-blur-[2px]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
-          <div className="glass pop-in w-full max-w-lg overflow-hidden rounded-[24px] border border-white/40 shadow-(--shadow-float)" onClick={e=>e.stopPropagation()}>
+          <div className="glass pop-in w-full max-w-lg overflow-hidden rounded-[28px] shadow-(--shadow-float)" onClick={e=>e.stopPropagation()}>
             <input autoFocus value={paletteQ} onChange={e=>{setPaletteQ(e.target.value);setPaletteIdx(0)}} placeholder="Search requests and providers…"
               aria-label="Search requests and providers"
               onKeyDown={e=>{
@@ -712,15 +733,15 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {items.map((it,i)=>(
                 <li key={it.kind+it.id}>
                   <button type="button" onMouseEnter={()=>setPaletteIdx(i)} onClick={()=>{it.run();setPaletteOpen(false)}}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
-                    <span className="rounded-full bg-(--chip) px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">{it.kind}</span>
+                    className={`flex w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left text-sm transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
+                    <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">{it.kind}</span>
                     <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
                     <span className="text-xs text-(--muted) capitalize">{it.sub}</span>
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="border-t border-(--border) px-5 py-2.5 text-[11px] text-(--muted)">↑↓ navigate · Enter jump · Esc close</p>
+            <p className="border-t border-(--border) px-5 py-2 text-[11px] text-(--muted)">↑↓ navigate · Enter jump · Esc close</p>
           </div>
         </div>) })()}
       {tourStep !== null && (() => {
@@ -733,15 +754,15 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         const step = steps[tourStep]
         return (
         <div className="fixed inset-x-0 bottom-24 z-[750] flex justify-center px-4 lg:bottom-8" role="dialog" aria-label="Guided tour">
-          <div className="glass pop-in w-full max-w-md rounded-[24px] border border-white/40 p-5 shadow-(--shadow-float)">
+          <div className="glass pop-in w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float)">
             <p className="text-[11px] font-bold tracking-[.16em] text-(--accent) uppercase">Tour {tourStep+1} / {steps.length}</p>
-            <h2 className="mt-1 text-lg font-extrabold tracking-tight">{step.title}</h2>
+            <h2 className="mt-1 text-[20px] leading-6 font-extrabold tracking-[-0.02em]">{step.title}</h2>
             <p className="mt-1 text-sm leading-relaxed text-(--muted)">{step.body}</p>
             <div className="mt-4 flex items-center gap-2">
-              <button type="button" onClick={endTour} className="rounded-full bg-(--secondary) px-4 py-2.5 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
-              <span className="ml-auto flex gap-1.5" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full transition-all ${i===tourStep?'w-6 bg-(--accent)':'w-2 bg-(--border)'}`} />))}</span>
+              <button type="button" onClick={endTour} className="rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
+              <span className="ml-auto flex gap-2" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full transition-all ${i===tourStep?'w-6 bg-(--accent)':'w-2 bg-(--border)'}`} />))}</span>
               <button type="button" onClick={()=> tourStep===steps.length-1 ? endTour() : setTourStep(tourStep+1)}
-                className="btn-primary rounded-full px-5 py-2.5 text-[13px] font-semibold text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+                className="btn-primary rounded-full px-5 py-2 text-[13px] font-semibold text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
                 {tourStep===steps.length-1 ? 'Done' : 'Next'}
               </button>
             </div>
@@ -749,36 +770,36 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         </div>) })()}
       <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] lg:bottom-5 flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4.5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
+          <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${t.ok ? 'bg-emerald-400' : 'bg-white'}`} aria-hidden />{t.text}
           </p>
         ))}
       </div>
       <dialog ref={helpDialog} aria-label="Keyboard shortcuts"
-        className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+        className="m-auto w-[min(92vw,380px)] rounded-[28px] bg-(--card) p-6 text-(--text) shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight">Keyboard shortcuts</h2>
-          <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="rounded-full p-1.5 text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
+          <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Keyboard shortcuts</h2>
+          <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="rounded-full p-2 text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
         </div>
         <dl className="mt-4 flex flex-col gap-3 text-sm">
           {[['Ctrl / Cmd + K', 'Command palette: search requests + providers'], ['Esc', 'Exit presentation / close panels'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help']].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-4">
-              <dt><kbd className="rounded-lg bg-(--chip) px-2.5 py-1 font-mono text-xs font-semibold">{k}</kbd></dt>
+              <dt><kbd className="rounded-full bg-(--chip) px-2 py-1 font-mono text-xs font-semibold">{k}</kbd></dt>
               <dd className="text-(--muted)">{v}</dd>
             </div>
           ))}
         </dl>
       </dialog>
       <dialog ref={dialog} aria-label="Confirm cancellation"
-        className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+        className="m-auto w-[min(92vw,380px)] rounded-[28px] bg-(--card) p-6 text-(--text) shadow-2xl">
         <p className="font-semibold">Cancel {selected?.id}?</p>
         <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
         <div className="mt-5 flex gap-2">
           <button type="button" onClick={() => dialog.current?.close()}
-            className="flex-1 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+            className="flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
           <button type="button" disabled={cancel.isPending || selected?.status !== 'pending'}
             onClick={() => selected && cancel.mutate(selected.id)}
-            className="flex-1 rounded-full bg-red-600 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+            className="flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
             {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
           </button>
         </div>

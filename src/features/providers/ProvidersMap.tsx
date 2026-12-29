@@ -43,17 +43,18 @@ export function ProvidersMap() {
           detailsOpen={!!liveSelected}
 />
       </div>
-      <aside className="glass-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float) lg:w-[380px] lg:overflow-y-auto" aria-label="Providers list">
+      <aside className="glass-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] shadow-(--shadow-float) lg:w-[384px] lg:overflow-y-auto" aria-label="Providers list">
         <div className="px-5 pt-5 pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[26px] font-extrabold tracking-tight">Providers</h1>
+            <h1 className="text-[28px] leading-8 font-extrabold tracking-[-0.02em]">Providers</h1>
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </div>
           <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
+          <a href="/api/reports" download className="mt-2 inline-block rounded-full bg-(--chip) px-4 py-1.5 text-xs font-bold hover:opacity-80">Export performance report (CSV)</a>
           <label className="relative mt-4 block">
             <span className="sr-only">Search providers</span>
             <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
-              className="h-[42px] w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
+              className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
           </label>
         </div>
         {providers.length === 0 && (
@@ -67,7 +68,7 @@ export function ProvidersMap() {
               <button type="button" onClick={() => setSelected(p)} aria-pressed={liveSelected?.id === p.id}
                 style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
                 className={`card-lift rise-in relative w-full overflow-hidden rounded-[20px] border bg-(--card) p-4 text-left shadow-(--shadow-card) hover:shadow-[0_14px_34px_rgba(16,24,40,.14)] focus-visible:outline-2 focus-visible:outline-(--accent) ${
-                  liveSelected?.id === p.id ? 'border-(--accent)/60 ring-2 ring-(--accent)/15' : 'border-(--border)'}`}>
+                  liveSelected?.id === p.id ? 'border-(--accent)/50 shadow-[inset_0_0_0_1px_rgba(47,107,255,.35),0_14px_34px_rgba(47,107,255,.14)]' : 'border-(--border)'}`}>
                 {liveSelected?.id === p.id && <span className="absolute inset-y-2 left-0 w-[5px] rounded-r-full bg-(--accent)" aria-hidden />}
                 <span className="flex items-center gap-3">
                   <span className={stale(p) ? 'opacity-50 grayscale' : ''}>
@@ -79,13 +80,13 @@ export function ProvidersMap() {
                   </span>
                   <ProviderBadge status={p.status} stale={stale(p)} phase={p.phase} />
                 </span>
-                <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-[rgba(185,233,134,.45)] px-2.5 py-0.5 text-[11px] font-bold text-[#3f6212]">
-                    {(requests.data?.data ?? []).filter(r=>r.status==='completed'&&r.provider?.id===p.id).length} deliveries today
+                <span className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[rgba(185,233,134,.45)] px-2 py-0.5 text-[11px] font-bold text-[#3f6212]">
+{(p.deliveriesToday ?? 0) + (requests.data?.data ?? []).filter(r=>r.status==='completed'&&r.provider?.id===p.id).length} deliveries today · ★ {(p.rating ?? 4.8).toFixed(1)}
                   </span>
                   {job
-                    ? <span className="rounded-full bg-[rgba(125,184,255,.30)] px-2.5 py-0.5 text-[11px] font-bold text-[#1d4fd0]">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>
-                    : <span className="rounded-full bg-(--chip) px-2.5 py-0.5 text-[11px] font-bold text-(--muted)">No shipment</span>}
+                    ? <span className="rounded-full bg-[rgba(125,184,255,.30)] px-2 py-0.5 text-[11px] font-bold text-[#1d4fd0]">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>
+                    : <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[11px] font-bold text-(--muted)">No shipment</span>}
                 </span>
                 <span className="mt-2 block text-xs text-(--muted)">
                   Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'} · click to fly to courier

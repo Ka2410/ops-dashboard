@@ -28,7 +28,7 @@ function LiveStatCard() {
     return () => clearInterval(iv)
   }, [])
   return (
-    <div className="glass absolute top-6 right-6 flex items-center gap-5 rounded-[24px] border border-white/40 px-5 py-4 shadow-(--shadow-float)">
+    <div className="glass absolute top-6 right-6 flex items-center gap-4 rounded-[20px] px-5 py-4 shadow-(--shadow-float)">
       <span>
         <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums"><CountUp value={delivered} /></span>
         <span className="mt-1 block text-[11px] font-medium text-(--muted)">delivered today</span>
@@ -40,7 +40,7 @@ function LiveStatCard() {
       </span>
       <span className="h-9 w-px bg-(--border)" aria-hidden />
       <span>
-        <span className="flex items-center gap-1.5 text-[22px] leading-none font-extrabold tracking-tight">
+        <span className="flex items-center gap-2 text-[22px] leading-none font-extrabold tracking-tight">
           <span className="h-2.5 w-2.5 live-dot rounded-full bg-emerald-500" aria-hidden />10
         </span>
         <span className="mt-1 block text-[11px] font-medium text-(--muted)">couriers live</span>
@@ -83,34 +83,34 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
           </div>
           <form ref={formRef} className="glass pop-in rounded-[28px] p-7"
             onSubmit={(e) => { e.preventDefault(); login.mutate(new FormData(e.currentTarget)) }}>
-            <h1 className="text-[26px] font-extrabold tracking-tight">Welcome back</h1>
+            <h1 className="text-[28px] leading-8 font-extrabold tracking-[-0.02em]">Welcome back</h1>
             <p className="mt-1 text-sm text-(--muted)">Sign in to the live operations board.</p>
-            {expired && <p role="status" className="mt-4 rounded-2xl bg-(--chip) px-4 py-3 text-sm">Your session expired. Sign in again.</p>}
+            {expired && <p role="status" className="mt-4 rounded-[20px] bg-(--chip) px-4 py-3 text-sm">Your session expired. Sign in again.</p>}
             <div className="mt-5 flex flex-col gap-2" role="group" aria-label="Demo accounts">
               {DEMO.map((d) => (
                 <button key={d.label} type="button" onClick={() => fill(d)} aria-pressed={picked === d.role}
-                  className={`flex items-center gap-3 rounded-[20px] px-3.5 py-2.5 text-left transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent) ${
+                  className={`flex items-center gap-3 rounded-[20px] px-4 py-2 text-left transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent) ${
                     picked === d.role
-                      ? 'bg-(--card) shadow-(--shadow-card) ring-2 ring-(--accent)'
+                      ? 'bg-(--card) shadow-[inset_0_0_0_2px_var(--accent),0_8px_24px_rgba(47,107,255,.16)]'
                       : 'bg-(--chip)/70 hover:bg-(--chip)'}`}>
                   <UserAvatar role={d.role} size={38} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-bold tracking-tight">{d.name}</span>
                     <span className="block truncate text-[11px] text-(--muted)">{d.email} · {d.hint}</span>
                   </span>
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${d.role === 'admin' ? 'bg-[rgba(125,184,255,.30)] text-[#1d4fd0]' : 'bg-[rgba(247,209,84,.38)] text-[#7a5b00]'}`}>{d.label}</span>
+                  <span className={`rounded-full px-2 py-1 text-[11px] font-bold ${d.role === 'admin' ? 'bg-[rgba(125,184,255,.30)] text-[#1d4fd0]' : 'bg-[rgba(247,209,84,.38)] text-[#7a5b00]'}`}>{d.label}</span>
                 </button>
               ))}
             </div>
             <label className="mt-5 block text-sm font-medium">Email
               <input name="email" type="email" required autoComplete="username" placeholder="admin@example.com"
-                className="mt-1.5 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
+                className="mt-2 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
             <label className="mt-4 block text-sm font-medium">Password
               <input name="password" type="password" required autoComplete="current-password" placeholder="••••••••"
-                className="mt-1.5 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
+                className="mt-2 w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
-            {login.error && <p role="alert" className="mt-4 rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{login.error.message}</p>}
+            {login.error && <p role="alert" className="mt-4 rounded-[20px] bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{login.error.message}</p>}
             <button disabled={login.isPending}
               className="btn-primary mt-6 w-full rounded-full py-3.5 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
               {login.isPending ? 'Signing in…' : 'Sign in'}
@@ -118,19 +118,19 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
             <p className="mt-4 text-center text-xs text-(--muted)">Tap a demo account above to fill it in.</p>
           </form>
           <p className="mt-5 text-center">
-            <Link href="/welcome" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-(--accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent)">
-              <Play size={13} aria-hidden /> Watch intro
+            <Link href="/welcome" className="inline-flex items-center gap-2 text-[13px] font-semibold text-(--accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <Play size={14} aria-hidden /> Watch intro
             </Link>
             <span className="mt-2 block text-xs text-(--muted)">Synthetic demo data · no real customers</span>
           </p>
         </div>
       </main>
       <aside className="relative hidden shrink-0 p-4 pl-0 lg:block lg:w-[52%]" aria-hidden>
-        <div className="relative h-full overflow-hidden rounded-[32px] border border-(--border)/60 shadow-(--shadow-float)">
+        <div className="relative h-full overflow-hidden rounded-[28px] border border-(--border)/60 shadow-(--shadow-float)">
           <MiniMap scene="login" className="h-full min-h-[560px] w-full" />
-          <div className="glass absolute bottom-6 left-6 max-w-sm rounded-[24px] border border-white/40 p-5 shadow-(--shadow-float)">
-            <h2 className="text-xl font-extrabold tracking-tight">Service request operations, live.</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-(--muted)">Routes draw themselves on real Cairo roads while couriers keep moving.</p>
+          <div className="glass absolute bottom-6 left-6 max-w-sm rounded-[20px] p-5 shadow-(--shadow-float)">
+            <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Service request operations, live.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-(--muted)">Routes draw themselves on real Cairo roads while couriers keep moving.</p>
           </div>
           <LiveStatCard />
           <span className="capsule absolute top-6 left-6 flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold">

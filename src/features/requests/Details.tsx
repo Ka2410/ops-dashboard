@@ -55,20 +55,20 @@ export function Details({ id }: { id: string }) {
   return (
     <div className="px-3 py-4 lg:px-4 lg:pl-1">
       <div className="mx-auto max-w-6xl">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-(--accent) hover:underline">
-          <ArrowLeft size={15} aria-hidden /> Back to board
+        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-(--accent) hover:underline">
+          <ArrowLeft size={16} aria-hidden /> Back to board
         </Link>
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <article className="warm-panel pop-in rounded-[28px] border border-(--border)/60 p-6 shadow-(--shadow-float)">
           <header className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-bold tracking-tight">Request {r.id}</h1>
+            <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request {r.id}</h1>
             <StatusBadge status={r.status} />
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </header>
           <p className="mt-2 text-[26px] leading-tight font-extrabold tracking-tight">{r.customerName}</p>
           <dl className="mt-4 flex flex-col text-sm">
             {rows.map(([k, v]) => (
-              <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2.5 last:border-0">
+              <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2 last:border-0">
                 <dt className="text-[11px] text-(--muted)">{k}</dt>
                 <dd className="text-right font-semibold">{v}</dd>
               </div>
@@ -82,7 +82,7 @@ export function Details({ id }: { id: string }) {
             </button>
           )}
           {me.data?.data.role === 'viewer' && (
-            <p className="mt-5 rounded-2xl bg-(--chip) px-4 py-3 text-sm text-(--muted)">
+            <p className="mt-5 rounded-[20px] bg-(--chip) px-4 py-3 text-sm text-(--muted)">
               You are signed in as a read-only viewer. Only an operations admin can cancel a pending request.
             </p>
           )}
@@ -93,14 +93,14 @@ export function Details({ id }: { id: string }) {
         </div>
         </div>
         <dialog ref={dialog} aria-label="Confirm cancellation"
-          className="m-auto w-[min(92vw,380px)] rounded-3xl bg-(--card) p-6 text-(--text) shadow-2xl">
+          className="m-auto w-[min(92vw,380px)] rounded-[28px] bg-(--card) p-6 text-(--text) shadow-2xl">
           <p className="font-semibold">Cancel {r.id}?</p>
           <p className="mt-1 text-sm text-(--muted)">This cannot be undone.</p>
           <div className="mt-5 flex gap-2">
             <button type="button" onClick={() => dialog.current?.close()}
-              className="flex-1 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
+              className="flex-1 rounded-full bg-(--secondary) py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--accent)">Keep request</button>
             <button type="button" disabled={cancel.isPending || r.status !== 'pending'} onClick={() => cancel.mutate()}
-              className="flex-1 rounded-full bg-red-600 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
+              className="flex-1 rounded-full bg-red-600 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-600">
               {cancel.isPending ? 'Cancelling…' : 'Yes, cancel'}
             </button>
           </div>

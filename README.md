@@ -165,3 +165,47 @@ documented above.
 - **KPI strip**: deliveries today (completed count), average waiting of pending requests on the board, SLA compliance = 100 × (1 − breaches / (pending + completed)), count-up animated.
 - **Command palette** (Ctrl/Cmd+K): search requests + providers, arrow-key navigation, Enter jumps to the selection.
 - **Presentation mode**: map full width, board hidden, Esc exits.
+
+## v11 — smarter dispatch & company-grade operations
+
+- **Score-based dispatch**: couriers are ranked by distance, ETA to pickup,
+  current load and deliveries-today fairness. The winning reason
+  (e.g. "700 m away · ~3 min to pickup · available · 2 deliveries today")
+  is shown in request details and written to the audit log. Manual
+  "Assign Best Provider" and simulator auto-dispatch share this logic.
+- **SLA priority**: pending requests within 8 minutes of the 30-minute SLA
+  jump the queue (`sort=priority`), auto-assign immediately, and raise an
+  anomaly alert. The board's Pending filter uses priority order; the
+  default board stays mixed by request time.
+- **Reassignment**: `POST /api/requests/:id/reassign` (Admin only; Viewer
+  403, non-accepted 409) transfers a shipment to the best replacement —
+  e.g. when a courier goes stale carrying it (simulated periodically).
+- **Trip batching**: a second nearby pending request (pickups ≤1.4 km,
+  destinations ≤2.2 km) rides along as ordered stop 2 on the same courier;
+  shown in details/timeline and audited.
+- **ETA with confidence**: accepted requests carry an ETA range from road
+  distance and city speed, with an early delay-risk note when the high end
+  exceeds 35 minutes.
+- **Anomaly detection**: stale/stopped courier, SLA at risk and zone
+  congestion publish live `alert` SSE events into notifications and the
+  Dynamic Island (throttled per condition).
+- **Load fairness & scorecard**: deliveries today and rating on the
+  Providers page; dispatch scoring penalises loaded/high-delivery couriers.
+- **Audit log** (`/audit`, `GET /api/audit`): login, assign, cancel,
+  reassign and batch changes with actor and timestamp.
+- **Public tracking** (`/track/:id`, `GET /api/track/:id`): status, courier,
+  ETA range, timeline and proof code — no customer name or account data.
+- **Pricing & zones**: price = zone base + road km × per-km rate, shown in
+  details; out-of-zone pickups get the out-of-zone rate and are flagged.
+  Zones/rates are fixed code defaults (`DEFAULT_ZONES`).
+- **Proof of delivery**: a 4-digit code is recorded on completion and shown
+  in details, timeline and the public tracking page.
+- **Reports**: `GET /api/reports` downloads a CSV of courier performance,
+  SLA breaches and status counts (button on Providers page).
+- **PWA**: installable manifest. Company name and zone pricing are
+  fixed code defaults applied to pricing/tracking.
+
+Limitations: audit/state are in-memory (reset on restart);
+dispatch distance is straight-line × road factor (OSRM is used for map
+routes); batching is capped at two stops; proof code is synthetic, not a
+customer-entered OTP; PWA has no offline service worker cache.

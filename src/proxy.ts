@@ -6,4 +6,4 @@ export function proxy(req: NextRequest) {
   url.searchParams.set('next', req.nextUrl.pathname + req.nextUrl.search)
   return NextResponse.redirect(url)
 }
-export const config = { matcher: ['/', '/map', '/requests/:path*'] }
+export const config = { matcher: ['/', '/map', '/requests/:path*', '/audit'] }

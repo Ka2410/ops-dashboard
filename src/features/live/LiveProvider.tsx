@@ -9,7 +9,7 @@ type State = LiveState
 const LiveContext = createContext<LiveState>('connecting')
 export const useLiveState = () => useContext(LiveContext)
 
-export type AppNotification = { id: string; kind: 'new' | 'completed' | 'cancelled' | 'assigned' | 'picked-up' | 'stale' | 'recovered'; text: string; at: number; read: boolean }
+export type AppNotification = { id: string; kind: 'new' | 'completed' | 'cancelled' | 'assigned' | 'picked-up' | 'stale' | 'recovered' | 'anomaly'; text: string; at: number; read: boolean }
 type Notifications = { items: AppNotification[]; unread: number; latest: AppNotification | null; markAllRead: () => void }
 const NotificationsContext = createContext<Notifications>({ items: [], unread: 0, latest: null, markAllRead: () => {} })
 export const useNotifications = () => useContext(NotificationsContext)
@@ -93,7 +93,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
           } else if (!prev && e.data.version <= 1) push('new', `New request ${e.entityId}`)
           prevStatus.current.set(e.entityId, e.data.status)
         }
-        if (e.type === 'provider.updated') {
+        if (e.type === 'alert') push('anomaly', e.data.text)
+        else if (e.type === 'provider.updated') {
           client.setQueryData<{ data: Provider[] }>(['providers'], (old) =>
             old && { data: old.data.map((p) => (p.id === e.entityId ? pickNewer(p, e.data) : p)) })
         } else {

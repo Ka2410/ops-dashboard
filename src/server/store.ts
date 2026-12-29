@@ -1,7 +1,11 @@
 import 'server-only'
-import type { Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
+import type { AuditEntry, Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
+import { DEFAULT_ZONES, priceRequest } from '@/shared/logic'
 
-type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider> }
+type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider>; audit: AuditEntry[] }
+/** Fixed company identity + service zones (code defaults). */
+export const COMPANY_NAME = 'OpsBoard Logistics'
+export const SERVICE_ZONES = DEFAULT_ZONES
 const NAMES = ['Omar', 'Mona', 'Youssef', 'Salma', 'Karim', 'Nour', 'Hana', 'Tarek', 'Laila', 'Adel']
 
 // Deterministic 6x6 grid spread across Cairo (lat ~30.00-30.11, lng
@@ -47,7 +51,7 @@ function seed(): Store {
     activeRequestId: null,
     location: scatter(i + 3),
     lastLocationAt: iso(0),
-    version: 1,
+    version: 1, deliveriesToday: (i * 2) % 5, rating: 4.5 + (i % 5) / 10, batchRequestIds: [],
   }))
 
   // Irregular gaps so created times feel natural: newest ~4 min ago, oldest ~10h ago.
@@ -123,6 +127,7 @@ function seed(): Store {
       }
     }
   }
+  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + (Number(r.id.slice(4)) * 37) % 9000) }
   providers[8].location = scatter(41)
   providers[9].location = scatter(47)
 
@@ -130,9 +135,15 @@ function seed(): Store {
     epoch: crypto.randomUUID(),
     requests: new Map(requests.map((r) => [r.id, r])),
     providers: new Map(providers.map((p) => [p.id, p])),
+    audit: [],
   }
 }
 
 const g = globalThis as typeof globalThis & { __store?: Store }
 export const store = () => (g.__store ??= seed())
 export const resetStore = () => { g.__store = seed() }
+
+export function logAudit(actor: string, action: string, entityId: string, detail: string) {
+  store().audit.unshift({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, entityId, detail })
+  store().audit = store().audit.slice(0, 200)
+}

@@ -416,28 +416,28 @@ export default function LeafletMap(props: MapProps) {
         aria-label="Live provider map of Cairo. Provider details are also available in the list and cards." />
 
       {!selected && !selectedProvider && providers.length > 0 && (
-        <div className="capsule pop-in pointer-events-none absolute top-4 left-4 z-[500] flex items-center gap-3.5 rounded-full px-4 py-2.5 text-[12px] font-semibold"
+        <div className="capsule pop-in pointer-events-none absolute top-4 left-4 z-[500] flex items-center gap-4 rounded-full px-4 py-2 text-[12px] font-semibold"
           aria-label={`${available} providers available, ${busy} busy, ${pending} pending requests`}>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />{available} available</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />{busy} busy</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#f5b301]" />{pending} pending</span>
+          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />{available} available</span>
+          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />{busy} busy</span>
+          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#f5b301]" />{pending} pending</span>
         </div>
       )}
 
 
-      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] flex items-center gap-3 rounded-full px-3.5 py-2 text-[11.5px] font-medium text-(--float-muted)">
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />Available</span>
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />Busy</span>
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
+      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] flex items-center gap-3 rounded-full px-4 py-2 text-[12px] font-medium text-(--float-muted)">
+        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />Available</span>
+        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />Busy</span>
+        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
       </div>
 
       <div className="absolute right-4 bottom-10 z-[500] flex flex-col gap-2">
         <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}
-          className="capsule flex h-11 w-11 items-center justify-center rounded-[15px] transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
-          <Plus size={19} aria-hidden /></button>
+          className="capsule flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <Plus size={20} aria-hidden /></button>
         <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}
-          className="capsule flex h-11 w-11 items-center justify-center rounded-[15px] transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
-          <Minus size={19} aria-hidden /></button>
+          className="capsule flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <Minus size={20} aria-hidden /></button>
       </div>
     </div>
   )

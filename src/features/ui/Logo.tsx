@@ -26,9 +26,9 @@ export function LogoMark({ size = 40, engraved = false, className = '' }: {
 
 export function LogoLockup({ size = 40, engraved = false }: { size?: number; engraved?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2.5 text-(--text)">
+    <span className="inline-flex items-center gap-2 text-(--text)">
       <LogoMark size={size} engraved={engraved} />
-      <span className="text-lg font-bold tracking-tight">OpsBoard</span>
+      <span className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">OpsBoard</span>
     </span>
   )
 }

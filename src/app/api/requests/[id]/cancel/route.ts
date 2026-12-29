@@ -3,7 +3,7 @@ import { requireUser } from '@/server/auth'
 import { assertOrigin, route } from '@/server/http'
 import { cancelRequest } from '@/server/requests'
 export const POST = route<{ params: Promise<{ id: string }> }>(async (req, ctx) => {
-  requireUser(req, 'admin')
+  const user = requireUser(req, 'admin')
   assertOrigin(req)
-  return NextResponse.json({ data: cancelRequest((await ctx.params).id) })
+  return NextResponse.json({ data: cancelRequest((await ctx.params).id, user.email) })
 })

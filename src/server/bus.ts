@@ -11,3 +11,9 @@ export function publish(type: LiveEvent['type'], data: ServiceRequest | Provider
     type, entityId: data.id, version: data.version, data } as LiveEvent
   subs.forEach((fn) => fn(event))
 }
+
+export function publishAlert(kind: string, text: string) {
+  const event = { eventId: crypto.randomUUID(), epoch: store().epoch, occurredAt: new Date().toISOString(),
+    type: 'alert', entityId: kind, version: 1, data: { kind, text } } as LiveEvent
+  subs.forEach((fn) => fn(event))
+}

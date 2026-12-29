@@ -312,3 +312,67 @@ dialog::backdrop { background: rgba(10, 12, 18, 0.55); backdrop-filter: blur(2px
   .details-closing{transition:none}
   .sla-fill,.route-progress .fill{transition:none}
 }
+
+/* ===== v12 Apple detail system: curves, glass, type, states =====
+   Radius scale: 28 panels / 20 cards / 999 pills+buttons.
+   Curve-highlight fix: ONE hairline border per surface (no double
+   border+glass edge), shadows layered soft so they follow the radius,
+   background clipped to the rounded box, no square outlines. */
+:root{
+  --r-panel:28px; --r-card:20px; --r-pill:999px;
+  --border: rgba(16,24,40,.09);
+  --muted:#646b78;
+  --shadow-card: 0 1px 2px rgba(16,24,40,.05), 0 4px 14px rgba(16,24,40,.05);
+  --shadow-float: 0 20px 48px rgba(16,24,40,.18), 0 4px 14px rgba(16,24,40,.09), 0 1px 3px rgba(16,24,40,.07);
+  --glass-border: rgba(255,255,255,.5);
+  --glass-edge: inset 0 1px 0 rgba(255,255,255,.65);
+  --glass-shadow: 0 20px 48px rgba(16,24,40,.16), 0 4px 14px rgba(16,24,40,.08);
+}
+[data-theme="dark"]{
+  --border: rgba(190,200,230,.13);
+  --muted:#c3c6d1;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.22);
+  --shadow-float: 0 20px 48px rgba(0,0,0,.44), 0 4px 14px rgba(0,0,0,.3);
+  --glass-border: rgba(170,190,235,.18);
+  --glass-edge: inset 0 1px 0 rgba(255,255,255,.13);
+  --glass-shadow: 0 20px 48px rgba(0,0,0,.44), 0 4px 14px rgba(0,0,0,.3);
+}
+body{ font-variant-numeric: tabular-nums; letter-spacing:-.006em; }
+.glass,.glass-panel,.capsule{
+  background-clip: padding-box;
+  isolation: isolate;
+  border: 1px solid var(--glass-border);
+}
+.glass{ box-shadow: var(--glass-shadow), var(--glass-edge); }
+.glass-panel{ box-shadow: var(--glass-shadow), var(--glass-edge); }
+.capsule{ border-color: var(--float-border); box-shadow: 0 16px 40px rgba(10,14,24,.26), 0 3px 10px rgba(10,14,24,.14), inset 0 1px 0 rgba(255,255,255,.22); }
+[data-theme="dark"] .capsule{ box-shadow: 0 16px 40px rgba(0,0,0,.46), 0 3px 10px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.12); }
+/* cards: single hairline, soft layered shadow, clipped contents */
+.card-lift{ background-clip: padding-box; }
+.card-lift:hover{ box-shadow: 0 12px 32px rgba(16,24,40,.13), 0 2px 8px rgba(16,24,40,.07); }
+[data-theme="dark"] .card-lift:hover{ box-shadow: 0 12px 32px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.28); }
+/* unified interactive states */
+button,a,[role="button"]{ -webkit-tap-highlight-color: transparent; }
+button{ cursor:pointer; }
+button:disabled{ cursor:not-allowed; }
+button,a{ transition-property: background-color,color,border-color,box-shadow,transform,opacity,filter; transition-duration:.22s; transition-timing-function:var(--ease-out); }
+button:active:not(:disabled),a:active{ transform:scale(.98); }
+:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+input:focus-visible{ outline:none; }
+/* unified icon stroke */
+.lucide{ stroke-width:2; flex-shrink:0; }
+/* scrollbar: thin, visible on hover only */
+.nice-scroll{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+.nice-scroll:hover{ scrollbar-color:rgba(130,138,155,.4) transparent; }
+.nice-scroll::-webkit-scrollbar{ width:4px; height:4px; }
+.nice-scroll::-webkit-scrollbar-thumb{ background:transparent; border-radius:999px; }
+.nice-scroll:hover::-webkit-scrollbar-thumb{ background:rgba(130,138,155,.4); }
+.nice-scroll::-webkit-scrollbar-thumb:hover{ background:rgba(130,138,155,.65); }
+/* badges optically aligned */
+.stat-value{ font-size:20px; line-height:1; font-variant-numeric:tabular-nums; }
+/* map attribution + tooltips follow glass system */
+.leaflet-container.ops-map{ border-radius:var(--r-panel); }
+.leaflet-container.ops-map .leaflet-control-attribution{ border-radius:999px 0 0 0; padding:2px 8px; }
+dialog{ border:none; }
+dialog::backdrop{ background:rgba(10,12,18,.5); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+@media (prefers-reduced-motion: reduce){ button:active:not(:disabled),a:active{ transform:none; } }
