@@ -3,10 +3,17 @@ import 'server-only'
 import { z } from 'zod'
 import { STATUSES } from '@/shared/types'
 import { HttpError } from './http'
-import { logAudit, store } from './store'
+import { logAudit, store, worldContext, worldNowIso, worldNowMs, type JournalAction } from './store'
 import { batchCompatible, etaRange, haversineKm as havKm, pendingPriority, priceRequest, rankProviders } from '@/shared/logic'
 import { publish } from './bus'
 
+/** Record a manual action so every instance replays it at the same tick. */
+function record(type: JournalAction['type'], id: string, actor: string, body?: unknown) {
+  const ctx = worldContext.getStore()
+  if (!ctx || ctx.replaying) return
+  ctx.journal.push({ tick: ctx.tick, type, id, actor, body })
+  ctx.journal = ctx.journal.slice(-24); ctx.dirty = true
+}
 const querySchema = z.object({
   q: z.string().trim().max(100).default(''),
   status: z.enum(STATUSES).optional(),
@@ -42,16 +49,18 @@ const createSchema = z.object({
 })
 /** Merchant/customer creates a shipment: priced, zoned, pending for dispatch. */
 export function createRequest(body: unknown, actor = 'admin@example.com') {
+  const forcedId = (body as { forcedId?: string } | null)?.forcedId
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) throw new HttpError(400, 'INVALID_BODY', 'Customer name and Cairo pickup/destination coordinates are required')
   const ids = [...store().requests.keys()].map((id) => Number(id.replace(/\D/g, '')))
-  const now = new Date().toISOString()
+  const now = worldNowIso()
   const pr = priceRequest(parsed.data, SERVICE_ZONES)
-  const request = { id: `REQ-${Math.max(1000, ...ids) + 1}`, ...parsed.data, provider: null,
+  const request = { id: forcedId ?? `REQ-${Math.max(1000, ...ids) + 1}`, ...parsed.data, provider: null,
     status: 'pending' as const, createdAt: now, updatedAt: now, acceptedAt: null, pickedUpAt: null,
     completedAt: null, cancelledAt: null, version: 1,
     priceEgp: pr.priceEgp, zone: pr.zone, outOfZone: pr.outOfZone }
   store().requests.set(request.id, request)
+  record('create', request.id, actor, { ...parsed.data, forcedId: request.id })
   publish('request.updated', request)
   logAudit(actor, 'create', request.id, `Created pending request for ${request.customerName} (${pr.zone}, EGP ${pr.priceEgp})`)
   return request
@@ -60,9 +69,9 @@ export function createRequest(body: unknown, actor = 'admin@example.com') {
 export const SLA_MINUTES = 30
 export function summary() {
   const counts = { pending: 0, accepted: 0, completed: 0, cancelled: 0, slaBreaches: 0 }
-  const now = Date.now()
+  const now = worldNowMs()
   const cutoff = now - SLA_MINUTES * 60_000
-  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0)
+  const startOfDay = new Date(Math.floor(now / 86_400_000) * 86_400_000)
   let waitingTotal = 0, deliveriesToday = 0
   for (const r of store().requests.values()) {
     counts[r.status]++
@@ -91,9 +100,10 @@ export function getRequest(id: string) {
 export function cancelRequest(id: string, actor = 'admin@example.com') {
   const r = getRequest(id)
   if (r.status !== 'pending') throw new HttpError(409, 'REQUEST_NOT_PENDING', `Request is already ${r.status}`)
-  const now = new Date().toISOString()
+  const now = worldNowIso()
   const next = { ...r, status: 'cancelled' as const, cancelledAt: now, updatedAt: now, version: r.version + 1 }
   store().requests.set(id, next)
+  record('cancel', id, actor)
   publish('request.updated', next)
   logAudit(actor, 'cancel', id, `Cancelled pending request for ${r.customerName}`)
   return next
@@ -105,24 +115,29 @@ export function cancelRequest(id: string, actor = 'admin@example.com') {
 export function assignNearest(id: string, actor = 'admin@example.com') {
   const r = getRequest(id)
   if (r.status !== 'pending') throw new HttpError(409, 'REQUEST_NOT_PENDING', `Request is already ${r.status}`)
-  const freshAfter = Date.now() - 20_000
-  const candidates = [...store().providers.values()]
-    .filter((p) => p.status === 'available' && Date.parse(p.lastLocationAt) >= freshAfter)
-  const best = rankProviders(candidates, r)[0]
+  const freshAfter = worldNowMs() - 20_000
+  const fresh = [...store().providers.values()].filter((p) => Date.parse(p.lastLocationAt) >= freshAfter)
+  // Prefer a free courier; if none, a busy courier with batch capacity takes
+  // it as ordered stop 2 instead of the assignment simply failing.
+  const candidates = fresh.filter((p) => p.status === 'available')
+  const best = rankProviders(candidates, r)[0] ??
+    rankProviders(fresh.filter((p) => p.status === 'busy' && !(p.batchRequestIds?.length)), r)[0]
   if (!best) throw new HttpError(409, 'NO_PROVIDER_AVAILABLE', 'All couriers are busy right now — auto-dispatch assigns the next free courier')
+  const asBatchStop = best.provider.status === 'busy'
   const provider = best.provider
-  const now = new Date().toISOString()
+  const now = worldNowIso()
   const eta = etaRange(best.distanceKm + havKm(r.pickup, r.destination))
   const pr = priceRequest(r, SERVICE_ZONES)
   // Same trip batching as auto-dispatch: a nearby pending request rides
   // along as ordered stop 2, so manual and auto dispatch stay coherent.
-  const mate = [...store().requests.values()]
+  const mate = asBatchStop ? undefined : [...store().requests.values()]
     .filter((x) => x.status === 'pending' && x.id !== id && batchCompatible(r, x))
-    .sort((a, b) => pendingPriority(a, b))[0]
-  const batchId = mate ? `BATCH-${id.slice(4)}` : null
+    .sort((a, b) => pendingPriority(a, b, worldNowMs()))[0]
+  const batchId = asBatchStop ? `BATCH-${provider.activeRequestId?.slice(4) ?? id.slice(4)}`
+    : mate ? `BATCH-${id.slice(4)}` : null
   const next = { ...r, status: 'accepted' as const, acceptedAt: now, updatedAt: now,
     provider: { id: provider.id, name: provider.name }, version: r.version + 1,
-    dispatchReason: `Best score: ${best.reason}`, batchId, batchStop: mate ? 1 : null,
+    dispatchReason: asBatchStop ? `Batched as stop 2 on busy courier: ${best.reason}` : `Best score: ${best.reason}`, batchId, batchStop: asBatchStop ? 2 : mate ? 1 : null,
     ...eta, priceEgp: pr.priceEgp, zone: pr.zone, outOfZone: pr.outOfZone }
   store().requests.set(id, next)
   publish('request.updated', next)
@@ -136,10 +151,13 @@ export function assignNearest(id: string, actor = 'admin@example.com') {
     publish('request.updated', mateNext)
     logAudit(actor, 'batch', mate.id, `Batched with ${id} on ${provider.name} (stop 2)`)
   }
-  const busy = { ...provider, status: 'busy' as const, phase: 'to-pickup' as const, activeRequestId: id,
-    batchRequestIds: mate ? [mate.id] : [], version: provider.version + 1 }
+  const busy = asBatchStop
+    ? { ...provider, batchRequestIds: [id], version: provider.version + 1 }
+    : { ...provider, status: 'busy' as const, phase: 'to-pickup' as const, activeRequestId: id,
+        batchRequestIds: mate ? [mate.id] : [], version: provider.version + 1 }
   store().providers.set(provider.id, busy)
   publish('provider.updated', busy)
+  record('assign', id, actor)
   logAudit(actor, 'assign', id, `Assigned to ${provider.name} — ${best.reason}`)
   return next
 }
@@ -156,12 +174,16 @@ export function reassignRequest(id: string, actor = 'admin@example.com') {
       (x.id === id || x.id === old?.activeRequestId || (old?.batchRequestIds ?? []).includes(x.id)))
     .sort((a, b) => (a.batchStop ?? 1) - (b.batchStop ?? 1))
   const active = group.find((x) => x.id === old?.activeRequestId) ?? r
-  const freshAfter = Date.now() - 20_000
-  const candidates = [...store().providers.values()]
-    .filter((p) => p.status === 'available' && p.id !== r.provider!.id && Date.parse(p.lastLocationAt) >= freshAfter)
-  const best = rankProviders(candidates, active)[0]
+  const freshAfter = worldNowMs() - 20_000
+  const fresh = [...store().providers.values()]
+    .filter((p) => p.id !== r.provider!.id && Date.parse(p.lastLocationAt) >= freshAfter)
+  const best = rankProviders(fresh.filter((p) => p.status === 'available'), active)[0] ??
+    (group.length === 1
+      ? rankProviders(fresh.filter((p) => p.status === 'busy' && !(p.batchRequestIds?.length)), active)[0]
+      : undefined)
+  const asBatchStop = best?.provider.status === 'busy'
   if (!best) throw new HttpError(409, 'NO_PROVIDER_AVAILABLE', 'All couriers are busy right now — no replacement available yet')
-  const now = new Date().toISOString()
+  const now = worldNowIso()
   const phase = active.pickedUpAt ? 'delivering' as const : 'to-pickup' as const
   let result = r
   for (const item of group) {
@@ -182,14 +204,29 @@ export function reassignRequest(id: string, actor = 'admin@example.com') {
       batchRequestIds: [], version: old.version + 1 }
     store().providers.set(old.id, freed); publish('provider.updated', freed)
   }
-  const busy = { ...best.provider, status: 'busy' as const, phase, activeRequestId: active.id,
+  const busy = asBatchStop
+    ? { ...best.provider, batchRequestIds: [active.id], version: best.provider.version + 1 }
+    : { ...best.provider, status: 'busy' as const, phase, activeRequestId: active.id,
     // Picked-up parcel hands over at the old courier's location.
     location: active.pickedUpAt && old ? { ...old.location } : best.provider.location,
     batchRequestIds: group.filter((x) => x.id !== active.id).map((x) => x.id),
     version: best.provider.version + 1 }
   store().providers.set(busy.id, busy)
   publish('provider.updated', busy)
+  record('reassign', id, actor)
   logAudit(actor, 'reassign', id,
     `Transferred ${group.map((x) => x.id).join(' + ')} ${r.provider.name} → ${best.provider.name} — ${best.reason}`)
   return result
+}
+
+/** Replay one journaled manual action; failures are no-ops (the world may
+ * have legitimately moved on, and stability beats forcing stale intent). */
+export function applyJournalAction(a: JournalAction) {
+  try {
+    if (a.type === 'cancel' && a.id) cancelRequest(a.id, a.actor)
+    else if (a.type === 'assign' && a.id) assignNearest(a.id, a.actor)
+    else if (a.type === 'reassign' && a.id) reassignRequest(a.id, a.actor)
+    else if (a.type === 'create') createRequest(a.body, a.actor)
+    else if (a.type === 'audit' && a.audit) logAudit(a.actor, a.audit.action, a.audit.entityId, a.audit.detail)
+  } catch { /* stale intent: world already coherent without it */ }
 }

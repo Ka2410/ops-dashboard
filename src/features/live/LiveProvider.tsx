@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { LiveEvent, Provider, ServiceRequest } from '@/shared/types'
 import { createDeduper, pickNewer } from './merge'
 import { confirmSessionExpiredOnce } from '@/lib/session-guard'
+import { setKnownEpoch } from '@/lib/api'
 
 export type LiveState = 'connecting' | 'live' | 'reconnecting' | 'offline'
 type State = LiveState
@@ -76,7 +77,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
           void client.resetQueries({ queryKey: ['requests'] })
           void client.resetQueries({ queryKey: ['providers'] })
         }
-        epoch = next
+        epoch = next; setKnownEpoch(next)
         attempts = 0
         setState('live')
         alive()
@@ -118,6 +119,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState !== 'visible' || stopped) return
       void resync(['requests']); void resync(['providers'])
     }
+    const epochMismatch = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail
+      epoch = next; setKnownEpoch(next)
+      void client.resetQueries({ queryKey: ['requests'] })
+      void client.resetQueries({ queryKey: ['providers'] })
+    }
+    addEventListener('ops-epoch-mismatch', epochMismatch)
     addEventListener('offline', offline)
     addEventListener('online', connect)
     document.addEventListener('visibilitychange', visible)
@@ -126,6 +134,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       stopped = true
       close()
       clearTimeout(throttle)
+      removeEventListener('ops-epoch-mismatch', epochMismatch)
       removeEventListener('offline', offline)
       removeEventListener('online', connect)
       document.removeEventListener('visibilitychange', visible)

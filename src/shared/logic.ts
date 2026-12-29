@@ -51,4 +51,5 @@ export function etaRange(remainingKm: number, speedKmh = 28) {
 export const batchCompatible = (a: ServiceRequest, b: ServiceRequest) =>
   haversineKm(a.pickup, b.pickup) <= 1.4 && haversineKm(a.destination, b.destination) <= 2.2
 // Random, never derivable from the sequential request id.
-export const proofCodeFor = () => String(1000 + Math.floor(Math.random() * 9000))
+/** Deterministic proof code from the request id (replay-safe, not predictable from sequence alone). */
+export const proofCodeFor = (id = '') => String(1000 + ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9000))

@@ -19,7 +19,7 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-42_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-47_passing-6e9f18?logo=vitest&logoColor=white)
 
 ![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
@@ -152,7 +152,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 42 Vitest tests (API rules, merge/dedupe, simulator invariants,
+- 47 Vitest tests (API rules, merge/dedupe, simulator invariants,
   pricing/dispatch logic, components) plus Playwright critical flows.
 
 ## Quick start
@@ -196,7 +196,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (42 tests) |
+| `npm run test` | Vitest suite (47 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -214,7 +214,7 @@ flowchart LR
     end
     subgraph Server["Next.js route handlers (mock API)"]
         API["REST endpoints<br/>auth · requests · providers<br/>audit · reports · track"]
-        STORE[("Seeded in-memory store<br/>36 requests · 10 providers")]
+        STORE[("Deterministic world<br/>anchor + tick + journal")]
         SIM["Deterministic simulator<br/>logistics state machine"]
         BUS["Event bus"]
         API <--> STORE
@@ -353,7 +353,7 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 42 tests
+npm test                          # Vitest — 47 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows
@@ -433,9 +433,14 @@ summary on the Providers page.
 
 Stated plainly, as the brief asks:
 
-- App state and audit log are in-memory per instance and reset on restart
-  (sessions are stateless signed cookies, so login itself survives
-  serverless instance churn). Production would use a database.
+- State is a deterministic function of (UTC-midnight anchor, 3s tick,
+  signed manual-action journal cookie): every serverless instance computes
+  the identical world, so providers never jump and accepted never flips
+  back to pending across instances. Tradeoffs: the world reseeds at UTC
+  midnight, manual actions are per-browser (last 24, replayed at their
+  original ticks) rather than shared between users, and the first request
+  on a cold instance replays the day (~1s late in the day, cached after).
+  Production would use a database.
 - Map tiles and OSRM routing need internet; offline there is a curved
   route fallback and distances are approximate.
 - Dispatch ranking uses straight-line distance × road factor (the map

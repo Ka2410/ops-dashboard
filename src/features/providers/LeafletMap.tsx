@@ -8,7 +8,7 @@ import {
   coords, formatDistance, initials, prefersReducedMotion, providerGradient,
 } from '@/features/ui/shared'
 import {
-  fetchRoute, haversineMeters, pointAtFraction, remainingPoints, straightProgress, type RoadRoute,
+  fetchRoute, haversineMeters, pointAtFraction, remainingPoints, routeProgress, type RoadRoute,
 } from './routing'
 
 export type MapProps = {
@@ -138,11 +138,18 @@ export default function LeafletMap(props: MapProps) {
   }, [nearest?.p.id, anchor.lat, anchor.lng])
 
   /** Where a provider should be drawn: snapped onto its road route when busy. */
+  const progressRef = useRef(new Map<string, number>())
+  const jobFraction = (key: string, points: Coords[], at: Coords) => {
+    // Monotonic per job leg: drawn progress never slides backwards.
+    const next = Math.max(progressRef.current.get(key) ?? 0, routeProgress(points, at))
+    progressRef.current.set(key, next)
+    return next
+  }
   const drawnPosition = (p: Provider): { point: Coords; heading?: number } => {
     const job = busyJobs.get(p.id)
     const jr = job ? jobRoutes[`${job.id}:${p.phase}`] : undefined
     if (p.status === 'busy' && job && jr) {
-      const fraction = straightProgress(jr.origin, p.location, jr.destination)
+      const fraction = jobFraction(`${job.id}:${p.phase}`, jr.route.points, p.location)
       const { point, heading } = pointAtFraction(jr.route.points, fraction)
       return { point, heading }
     }
@@ -313,7 +320,7 @@ export default function LeafletMap(props: MapProps) {
       const jr = job ? jobRoutes[`${job.id}:${p.phase}`] : undefined
       if (p.status !== 'busy' || !job || !jr) continue
       if (selected && selected.id !== job.id) continue
-      const fraction = straightProgress(jr.origin, p.location, jr.destination)
+      const fraction = jobFraction(`${job.id}:${p.phase}`, jr.route.points, p.location)
       const remaining = remainingPoints(jr.route.points, fraction)
       const isSelProvider = selectedProvider?.id === p.id || hoveredProvider?.id === p.id
       L.polyline(toLatLng(remaining), {

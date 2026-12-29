@@ -1,8 +1,9 @@
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AuditEntry, Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
 import { DEFAULT_ZONES, priceRequest } from '@/shared/logic'
 
-type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider>; audit: AuditEntry[] }
+export type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider>; audit: AuditEntry[]; auditSeq: number; nowMs: number }
 /** Fixed company identity + service zones (code defaults). */
 export const COMPANY_NAME = 'OpsBoard Logistics'
 export const SERVICE_ZONES = DEFAULT_ZONES
@@ -38,8 +39,10 @@ const NEWEST_FIRST: RequestStatus[] = [
   'completed', 'pending', 'completed', 'cancelled', 'accepted', 'pending',
 ]
 
-function seed(): Store {
-  const now = Date.now()
+/** Deterministic seed anchored to a fixed instant: every serverless
+ * instance that seeds for the same anchor builds the identical world. */
+export function seedAt(anchorMs: number): Store {
+  const now = anchorMs
   const iso = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString()
 
   const providers: Provider[] = NAMES.map((name, i) => ({
@@ -132,12 +135,13 @@ function seed(): Store {
       }
     }
   }
-  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + Math.floor(Math.random() * 9000)) }
+  for (const r of requests) { const pr = priceRequest(r); r.priceEgp = pr.priceEgp; r.zone = pr.zone; r.outOfZone = pr.outOfZone; if (r.status==='completed') r.proofCode = String(1000 + (Number(r.id.slice(4)) * 7919) % 9000) }
   providers[8].location = scatter(41)
   providers[9].location = scatter(47)
 
   return {
-    epoch: crypto.randomUUID(),
+    epoch: `world-${new Date(anchorMs).toISOString().slice(0, 10)}`,
+    auditSeq: 0, nowMs: anchorMs,
     requests: new Map(requests.map((r) => [r.id, r])),
     providers: new Map(providers.map((p) => [p.id, p])),
     audit: [],
@@ -145,10 +149,31 @@ function seed(): Store {
 }
 
 const g = globalThis as typeof globalThis & { __store?: Store }
-export const store = () => (g.__store ??= seed())
-export const resetStore = () => { g.__store = seed() }
+/** Per-request world context: the deterministic store plus the manual-action
+ * journal being replayed/recorded for this request. AsyncLocalStorage keeps
+ * concurrent requests (different journals) from leaking into each other. */
+export type JournalAction = {
+  tick: number; type: 'cancel' | 'assign' | 'reassign' | 'create' | 'audit'
+  id?: string; actor: string; body?: unknown
+  audit?: { action: string; entityId: string; detail: string }
+}
+export type WorldContext = { store: Store; journal: JournalAction[]; dirty: boolean; replaying: boolean; tick: number; anchorMs: number }
+export const worldContext = new AsyncLocalStorage<WorldContext>()
+export const store = () => worldContext.getStore()?.store ?? (g.__store ??= seedAt(Date.now()))
+export const resetStore = () => { g.__store = seedAt(Date.now()) }
+/** World clock: deterministic tick time inside a replay, wall clock outside. */
+export const worldNowMs = () => worldContext.getStore()?.store.nowMs ?? Date.now()
+export const worldNowIso = () => new Date(worldNowMs()).toISOString()
 
 export function logAudit(actor: string, action: string, entityId: string, detail: string) {
-  store().audit.unshift({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, entityId, detail })
-  store().audit = store().audit.slice(0, 200)
+  const s = store()
+  s.audit.unshift({ id: `audit-${++s.auditSeq}`, at: worldNowIso(), actor, action, entityId, detail })
+  if (s.audit.length > 240) s.audit.length = 200
+  // Manual audit entries (login, copilot, logout) join the journal so they
+  // survive across instances; simulator entries regenerate deterministically.
+  const ctx = worldContext.getStore()
+  if (ctx && !ctx.replaying && (action === 'login' || action === 'logout' || action.startsWith('copilot.'))) {
+    ctx.journal.push({ tick: ctx.tick, type: 'audit', actor, audit: { action, entityId, detail } })
+    ctx.journal = ctx.journal.slice(-24); ctx.dirty = true
+  }
 }

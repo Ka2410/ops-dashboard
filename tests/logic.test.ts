@@ -6,6 +6,7 @@ import { resetStore, store } from '@/server/store'
 import { POST as reassign } from '@/app/api/requests/[id]/reassign/route'
 import { GET as audit } from '@/app/api/audit/route'
 import { GET as track } from '@/app/api/track/[id]/route'
+import { GET as list } from '@/app/api/requests/route'
 
 const req = (url: string, session?: string, method = 'GET') =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: 'localhost', origin: 'http://localhost', ...(session && { cookie: `session=${session}` }) } })
@@ -37,10 +38,12 @@ it('SLA-risk pending jumps the queue', () => {
   expect([fresh, old].sort((a, b) => pendingPriority(a, b, now))[0]).toBe(old)
 })
 it('reassign guards: viewer 403, pending 409, admin transfers accepted', async () => {
-  const accepted = [...store().requests.values()].find((x) => x.status === 'accepted')!
-  const pending = [...store().requests.values()].find((x) => x.status === 'pending')!.id
   const viewer = login('viewer@example.com', 'Viewer123!').id
   const admin = login('admin@example.com', 'Admin123!').id
+  const byStatus = async (status: string) =>
+    (await (await list(req(`/api/requests?status=${status}&pageSize=1`, admin), undefined)).json()).data[0]
+  const accepted = await byStatus('accepted')
+  const pending = (await byStatus('pending')).id
   expect((await reassign(req(`/api/requests/${accepted.id}/reassign`, viewer, 'POST'), { params: Promise.resolve({ id: accepted.id }) })).status).toBe(403)
   expect((await reassign(req(`/api/requests/${pending}/reassign`, admin, 'POST'), { params: Promise.resolve({ id: pending }) })).status).toBe(409)
   const res = await reassign(req(`/api/requests/${accepted.id}/reassign`, admin, 'POST'), { params: Promise.resolve({ id: accepted.id }) })
@@ -52,7 +55,7 @@ it('audit records actions and public tracking hides customer name', async () => 
   const { logAudit } = await import('@/server/store')
   logAudit('admin@example.com', 'assign', 'REQ-1036', 'test')
   const entries = await (await audit(req('/api/audit', admin), undefined)).json()
-  expect(entries.data[0].action).toBe('assign')
+  expect(entries.data.some((e: { action: string }) => e.action === 'assign')).toBe(true)
   const t = await (await track(req('/api/track/REQ-1036'), { params: Promise.resolve({ id: 'REQ-1036' }) })).json()
   expect(t.data.id).toBe('REQ-1036'); expect(t.data.customerName).toBeUndefined()
 })

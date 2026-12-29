@@ -120,3 +120,23 @@ export function straightProgress(origin: Coords, current: Coords, destination: C
   const remaining = haversineMeters(current, destination)
   return Math.min(1, Math.max(0, 1 - remaining / total))
 }
+
+/** Progress of `current` projected onto the route geometry itself (nearest
+ * segment), not the straight origin->destination line — a winding road can
+ * no longer make the drawn courier jump forwards or backwards. */
+export function routeProgress(points: Coords[], current: Coords): number {
+  if (points.length < 2) return 0
+  const cum = cumulative(points)
+  const total = cum[cum.length - 1] || 1
+  let best = Infinity, bestDist = 0
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i]
+    const dx = (b.lng - a.lng) * 0.866, dy = b.lat - a.lat
+    const len2 = dx * dx + dy * dy || 1e-12
+    const t = Math.min(1, Math.max(0, (((current.lng - a.lng) * 0.866) * dx + (current.lat - a.lat) * dy) / len2))
+    const px = a.lat + dy * t, py = a.lng + (b.lng - a.lng) * t
+    const d = Math.hypot(current.lat - px, (current.lng - py) * 0.866)
+    if (d < best) { best = d; bestDist = cum[i - 1] + (cum[i] - cum[i - 1]) * t }
+  }
+  return Math.min(1, Math.max(0, bestDist / total))
+}

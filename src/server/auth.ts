@@ -30,6 +30,21 @@ const secret = () => process.env.SESSION_SECRET || DEV_FALLBACK_SECRET
 type Payload = { sub: string; role: Role; iat: number; exp: number }
 const b64url = (data: string | Buffer) => Buffer.from(data).toString('base64url')
 const sign = (body: string) => createHmac('sha256', secret()).update(body).digest()
+/** Signed opaque payload (manual-action journal cookie), same HMAC as sessions. */
+export function signPayload(value: unknown): string {
+  const body = `j1.${b64url(JSON.stringify(value))}`
+  return `${body}.${b64url(sign(body))}`
+}
+export function verifyPayload<T>(token?: string | null): T | null {
+  if (!token) return null
+  const parts = token.split('.')
+  if (parts.length !== 3 || parts[0] !== 'j1') return null
+  let given: Buffer
+  try { given = Buffer.from(parts[2], 'base64url') } catch { return null }
+  const expected = sign(`${parts[0]}.${parts[1]}`)
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
+  try { return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as T } catch { return null }
+}
 
 export function issueToken(user: SessionUser, nowSeconds = Math.floor(Date.now() / 1000)): string {
   const payload: Payload = { sub: user.email, role: user.role, iat: nowSeconds, exp: nowSeconds + ttlSeconds() }

@@ -28,12 +28,16 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
     queryKey: ['requests', 'board', query, statusFilter],
     queryFn: () => api<List>(`/api/requests?${boardParams}`),
     placeholderData: keepPreviousData,
+    structuralSharing: (old, next) => ({ ...(next as List),
+      data: mergeList((old as List | undefined)?.data, (next as List).data) }),
     enabled: view === 'board',
   })
   const list = useQuery({
     queryKey: ['requests', 'list', listParams.toString()],
     queryFn: () => api<List>(`/api/requests?${listParams}`),
     placeholderData: keepPreviousData,
+    structuralSharing: (old, next) => ({ ...(next as List),
+      data: mergeList((old as List | undefined)?.data, (next as List).data) }),
     enabled: view === 'table',
   })
   const providers = useQuery({

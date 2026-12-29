@@ -183,7 +183,7 @@ Key decisions:
 
 ## 7. Known limitations
 
-Single in-memory Node process (state resets on restart); tiles/OSRM
+Deterministic world (anchor + tick + signed journal cookie), identical on every serverless instance, reseeds at UTC midnight; tiles/OSRM
 need internet with an offline fallback; dispatch distance is
 straight-line × road factor while the map draws real routes; batching
 caps at two stops; the proof-of-delivery code is synthetic; the PWA has
