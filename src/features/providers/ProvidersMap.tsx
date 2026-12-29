@@ -8,7 +8,7 @@ import type { Provider, Role, ServiceRequest } from '@/shared/types'
 import { RealMap } from './RealMap'
 
 export function ProvidersMap() {
-  const now = useNow(1000)
+  const now = useNow(5000)
   const [selected, setSelected] = useState<Provider | null>(null)
   const [search, setSearch] = useState('')
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
@@ -20,7 +20,7 @@ export function ProvidersMap() {
     }),
   })
   const requests = useQuery({
-    queryKey: ['requests', 'board', '', ''],
+    queryKey: ['requests', 'providers-page'],
     queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=50&sort=createdAt&order=desc'),
   })
   if (q.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading providers…</p>
@@ -36,14 +36,14 @@ export function ProvidersMap() {
     requests.data?.data.find((r) => r.status === 'accepted' && r.provider?.id === p.id)
   return (
     <div className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
-      <div className="fade-in relative min-h-[520px] flex-1 lg:min-h-0">
+      <div className="fade-in relative order-2 min-h-[480px] flex-1 md:min-h-[56dvh] lg:order-1 lg:min-h-0">
         <RealMap providers={providers} selected={null} selectedProvider={liveSelected}
           onSelectProvider={setSelected} now={now}
           requests={requests.data?.data ?? []}
           detailsOpen={!!liveSelected}
 />
       </div>
-      <aside className="glass-panel pop-in nice-scroll w-full shrink-0 overflow-hidden rounded-[28px] shadow-(--shadow-float) lg:w-[384px] lg:overflow-y-auto" aria-label="Providers list">
+      <aside className="glass-panel pop-in order-1 flex max-h-[64dvh] w-full shrink-0 flex-col overflow-hidden rounded-[28px] shadow-(--shadow-float) md:max-h-[56dvh] lg:order-2 lg:max-h-none lg:w-[320px] xl:w-[384px]" aria-label="Providers list">
         <div className="px-5 pt-5 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[28px] leading-8 font-extrabold tracking-[-0.02em]">Providers</h1>
@@ -60,7 +60,7 @@ export function ProvidersMap() {
         {providers.length === 0 && (
           <p className="px-5 pb-5 text-sm text-(--muted)">No providers match “{search}”.</p>
         )}
-        <ul className="flex flex-col gap-3 px-4 pb-5">
+        <ul className="nice-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-5">
           {providers.map((p, i) => {
             const job = jobFor(p)
             return (

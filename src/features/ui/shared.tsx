@@ -101,7 +101,9 @@ export function ThemeToggle({ className = 'h-9 w-9 rounded-full border border-(-
     () => document.documentElement.dataset.theme === 'dark', () => false)
   const toggle = () => {
     const next = dark ? 'light' : 'dark'
+    document.documentElement.classList.add('theme-switching')
     document.documentElement.dataset.theme = next
+    setTimeout(() => document.documentElement.classList.remove('theme-switching'), 400)
     try { localStorage.setItem('opsboard-theme', next) } catch { /* private mode */ }
     dispatchEvent(new Event('opsboard-theme'))
   }

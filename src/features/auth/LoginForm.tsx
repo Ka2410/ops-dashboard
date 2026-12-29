@@ -71,7 +71,7 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
   }
   return (
     <div className="warm-panel flex min-h-dvh flex-col lg:flex-row">
-      <main className="relative flex flex-1 items-center justify-center px-4 py-10">
+      <main className="relative flex flex-1 items-center justify-center px-4 py-8 sm:py-10">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-[rgba(47,107,255,.14)] blur-3xl" />
           <div className="absolute -right-24 -bottom-32 h-96 w-96 rounded-full bg-[rgba(245,158,11,.16)] blur-3xl" />
@@ -81,7 +81,7 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
             <span className="engraved"><LogoLockup size={42} engraved /></span>
             <span className="ml-auto"><ThemeToggle className="h-10 w-10 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" /></span>
           </div>
-          <form ref={formRef} className="glass pop-in rounded-[28px] p-7"
+          <form ref={formRef} className="glass pop-in rounded-[28px] p-5 min-[400px]:p-7"
             onSubmit={(e) => { e.preventDefault(); login.mutate(new FormData(e.currentTarget)) }}>
             <h1 className="text-[28px] leading-8 font-extrabold tracking-[-0.02em]">Welcome back</h1>
             <p className="mt-1 text-sm text-(--muted)">Sign in to the live operations board.</p>

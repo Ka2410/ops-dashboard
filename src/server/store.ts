@@ -28,7 +28,7 @@ const clampLng = (v: number) => Math.min(31.33, Math.max(31.185, v))
 // grouping. Recent work is mostly pending/accepted; older work is mostly
 // completed/cancelled, still mixed. Counts: 12 pending, 8 accepted,
 // 10 completed, 6 cancelled (36 total). The oldest request stays pending
-// (one long-waiting job), so REQ-1001 remains cancellable.
+// (one just past the 30 min SLA, so the breach state is visible).
 const NEWEST_FIRST: RequestStatus[] = [
   'pending', 'accepted', 'pending', 'completed', 'pending', 'accepted',
   'pending', 'cancelled', 'pending', 'accepted', 'completed', 'pending',
@@ -54,13 +54,18 @@ function seed(): Store {
     version: 1, deliveriesToday: (i * 2) % 5, rating: 4.5 + (i % 5) / 10, batchRequestIds: [],
   }))
 
-  // Irregular gaps so created times feel natural: newest ~4 min ago, oldest ~10h ago.
-  const minutesAgo: number[] = []
-  let cursor = 4
-  for (let i = 0; i < NEWEST_FIRST.length; i++) {
-    minutesAgo.push(cursor)
-    cursor += 9 + ((i * 7) % 13)
-  }
+  // Created times by status, so the seed is operationally believable:
+  // pending work is recent (minutes, one just past SLA), accepted is
+  // in-flight, completed/cancelled are today's history. Pending requests
+  // waiting for hours beside free couriers would contradict the logic.
+  const counters: Record<RequestStatus, number> = { pending: 0, accepted: 0, completed: 0, cancelled: 0 }
+  const minutesAgo = NEWEST_FIRST.map((status) => {
+    const n = counters[status]++
+    return status === 'pending' ? 3 + n * 3 + (n % 3)
+      : status === 'accepted' ? 14 + n * 7
+      : status === 'completed' ? 70 + n * 38
+      : 95 + n * 52
+  })
 
   let acceptedIdx = 0
   const newestFirst = NEWEST_FIRST.map((status, i) => {
@@ -99,7 +104,7 @@ function seed(): Store {
   // natural mixed recent sequence above.
   const requests: ServiceRequest[] = newestFirst
     .slice()
-    .reverse()
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((r, i) => ({ id: `REQ-${1001 + i}`, ...r }))
 
   // Busy providers start partway along their accepted job (pickup -> destination)

@@ -37,6 +37,7 @@ Env vars (`.env.example`): `SESSION_TTL_SECONDS`, `COOKIE_SECURE`,
 | Capability | Admin | Viewer |
 | --- | --- | --- |
 | Board, table, details, map, live updates, notifications | ✅ | ✅ (Read-only indicator) |
+| Audit log (`/audit`, `GET /api/audit`) | ✅ | ❌ 403, nav hidden |
 | Search / sort / filter / paginate / export CSV | ✅ | ✅ |
 | Assign nearest provider (pending) | ✅ | ❌ no action buttons anywhere |
 | Cancel pending request (confirmation) | ✅ | ❌ |
@@ -161,8 +162,8 @@ documented above.
 - **First-login guided tour**: four steps (board, map, bell, details/actions), once only (`opsboard-tour-done`), skippable, Esc closes.
 - **Connection story**: reconnecting/offline banner keeps last known data visible; "Back live — data resynced" confirms recovery after resync.
 - **Request timeline**: created → assigned → picked up → delivered/cancelled with timestamps derived from `createdAt/acceptedAt/pickedUpAt/completedAt/cancelledAt`, plus the courier's current phase. Assumption: seeded historical requests may have approximate phase timestamps.
-- **Providers page**: cards with phase, current shipment, deliveries today (counted from the latest 50 requests — an approximation in this mock), last update/stale; clicking flies to the courier.
-- **KPI strip**: deliveries today (completed count), average waiting of pending requests on the board, SLA compliance = 100 × (1 − breaches / (pending + completed)), count-up animated.
+- **Providers page**: cards with phase, current shipment, deliveries today (seeded counter + completed in the latest 50 requests — an approximation in this mock), last update/stale; clicking flies to the courier.
+- **KPI strip**: deliveries today, average waiting of all pending requests and SLA compliance = 100 × (1 − breaches / (pending + completed)) — all computed server-side in `/api/requests/summary`, count-up animated.
 - **Command palette** (Ctrl/Cmd+K): search requests + providers, arrow-key navigation, Enter jumps to the selection.
 - **Presentation mode**: map full width, board hidden, Esc exits.
 
@@ -191,10 +192,12 @@ documented above.
   Dynamic Island (throttled per condition).
 - **Load fairness & scorecard**: deliveries today and rating on the
   Providers page; dispatch scoring penalises loaded/high-delivery couriers.
-- **Audit log** (`/audit`, `GET /api/audit`): login, assign, cancel,
-  reassign and batch changes with actor and timestamp.
+- **Audit log** (`/audit`, `GET /api/audit`, Admin only — Viewer gets 403
+  and no nav entry): login/logout, assign, cancel, reassign and batch
+  changes with actor and timestamp.
 - **Public tracking** (`/track/:id`, `GET /api/track/:id`): status, courier,
-  ETA range, timeline and proof code — no customer name or account data.
+  ETA range, timeline and proof code — no customer name, no coordinates,
+  no courier location, no account data. Polling stops once delivered/cancelled.
 - **Pricing & zones**: price = zone base + road km × per-km rate, shown in
   details; out-of-zone pickups get the out-of-zone rate and are flagged.
   Zones/rates are fixed code defaults (`DEFAULT_ZONES`).
@@ -209,3 +212,35 @@ Limitations: audit/state are in-memory (reset on restart);
 dispatch distance is straight-line × road factor (OSRM is used for map
 routes); batching is capped at two stops; proof code is synthetic, not a
 customer-entered OTP; PWA has no offline service worker cache.
+
+## v13 — QA review pass
+
+Full client journey re-tested (welcome → admin assign/cancel/reassign →
+viewer permission breaks → tracking → audit → table → providers → palette →
+tour → notifications) plus edge cases and performance. Fixes include:
+offline couriers are never auto-dispatched and recover after a reassign;
+batched trips transfer as one group (stop 2 is never orphaned); manual
+assign batches like auto-dispatch; audit log is Admin-only; public tracking
+no longer exposes coordinates; login tolerates email case/spaces; hand-edited
+table URLs are sanitised instead of erroring; CSV export covers every page of
+the filter; KPIs come from the server summary; board show/hide toggle
+above the +/− zoom controls with clean gaps; nearest-courier chip only
+for a selected pending request; selected route draws once, not on every live
+tick; routing/job-route caches are bounded and offline fallbacks expire;
+theme transitions no longer repaint the whole tree; mobile sign-out via the
+avatar menu; details page gained assign/reassign parity with the board.
+
+### Responsive layout by breakpoint
+
+- **Small phone (<400px)**: bottom nav bar with 40px targets (theme moves
+  into the avatar menu), board capped with internal scroll above the map,
+  details as a bottom sheet, KPI cards stack, table scrolls inside its own
+  container only, intro map + copy stack, login single column.
+- **Phone (400–768px)**: same structure with 44px targets and full nav.
+- **Tablet (768–1024px)**: left glass rail nav, board/map stacked with
+  capped heights, details as a floating right panel, providers list above map.
+- **Laptop (1024–1280px)**: rail + 320px board + map, details float over
+  the map so it keeps usable width.
+- **Desktop (>1280px)**: rail + 384px board + map + 348px details column.
+Map controls (board toggle above +/− zoom, legend, stats, live pill) keep
+clear gaps at every width; the page itself never scrolls sideways.

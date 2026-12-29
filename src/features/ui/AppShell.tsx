@@ -20,7 +20,7 @@ const NAV = [
 ]
 
 const itemCls = (active: boolean) =>
-  `group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent) ${
+  `group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full min-[400px]:h-11 min-[400px]:w-11 transition duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent) ${
     active
       ? 'nav-active bg-sky-300 text-sky-800 shadow-[inset_0_1px_0_rgba(255,255,255,.8),0_6px_16px_rgba(56,150,255,.35)]'
       : 'text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text)'
@@ -28,7 +28,7 @@ const itemCls = (active: boolean) =>
 
 function Tip({ label }: { label: string }) {
   return (
-    <span aria-hidden className="capsule pointer-events-none absolute left-full z-50 ml-3 hidden rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap opacity-0 transition duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 lg:block">
+    <span aria-hidden className="capsule pointer-events-none absolute left-full z-50 ml-3 hidden rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap opacity-0 transition duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 md:block">
       {label}
     </span>
   )
@@ -44,6 +44,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
   const live = useLiveState()
   const { items: notifications, unread, markAllRead } = useNotifications()
   const [bellOpen, setBellOpen] = useState(false)
+  const [userOpen, setUserOpen] = useState(false)
   const [backLive, setBackLive] = useState(false)
   const prevLive = useRef(live)
   useEffect(() => {
@@ -53,13 +54,17 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
     prevLive.current = live
   }, [live])
   const bellRef = useRef<HTMLDivElement>(null)
+  const userRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!bellOpen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBellOpen(false) }
-    const onClick = (e: MouseEvent) => { if (!bellRef.current?.contains(e.target as Node)) setBellOpen(false) }
+    if (!bellOpen && !userOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBellOpen(false); setUserOpen(false) } }
+    const onClick = (e: MouseEvent) => {
+      if (!bellRef.current?.contains(e.target as Node)) setBellOpen(false)
+      if (!userRef.current?.contains(e.target as Node)) setUserOpen(false)
+    }
     addEventListener('keydown', onKey); addEventListener('mousedown', onClick)
     return () => { removeEventListener('keydown', onKey); removeEventListener('mousedown', onClick) }
-  }, [bellOpen])
+  }, [bellOpen, userOpen])
   const liveColor = live === 'live' ? '#22a06b' : live === 'offline' ? '#e5484d' : '#f5b301'
   const displayName = user.email.split('@')[0].replace(/[._-]/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
@@ -71,14 +76,14 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
     else window.alert('Sign out failed. Try again.')
   }
 
-  const cluster = 'capsule pointer-events-auto flex items-center gap-1 rounded-[28px] p-2 lg:flex-col lg:p-2'
+  const cluster = 'capsule pointer-events-auto flex items-center gap-1 rounded-[28px] p-1.5 min-[400px]:p-2 md:flex-col'
 
   return (
     <div className="warm-panel min-h-dvh">
       <nav aria-label="Main"
-        className="pointer-events-none fixed bottom-3 left-1/2 z-40 flex max-w-[97vw] -translate-x-1/2 items-center gap-2 lg:top-4 lg:bottom-4 lg:left-4 lg:max-h-none lg:-translate-x-0 lg:flex-col lg:justify-between lg:gap-3">
+        className="pointer-events-none fixed bottom-3 left-1/2 z-40 flex max-w-[98vw] -translate-x-1/2 items-center gap-1.5 min-[400px]:gap-2 md:top-4 md:bottom-4 md:left-3 md:max-h-none md:-translate-x-0 md:flex-col md:justify-between md:gap-3 xl:left-4">
         {/* Logo engraved directly on the background — no capsule, no button border */}
-        <div className="pop-in pointer-events-auto hidden lg:flex lg:justify-center">
+        <div className="pop-in pointer-events-auto hidden md:flex md:justify-center">
           <Link href="/" aria-label="OpsBoard home" title="OpsBoard"
             className="engraved group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-(--text) transition duration-300 hover:scale-[1.06] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
             <LogoMark size={40} engraved />
@@ -88,7 +93,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
 
         {/* Nav capsule */}
         <div className={`${cluster} pop-in`} style={{ animationDelay: '60ms' }}>
-          {NAV.map((item) => {
+          {NAV.filter((item) => item.href !== '/audit' || user.role === 'admin').map((item) => {
             const active = item.match(pathname)
             return (
               <Link key={item.label} href={item.href} aria-label={item.label} title={item.label}
@@ -113,7 +118,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
               <Tip label="Notifications" />
             </button>
             {bellOpen && (
-              <div role="dialog" aria-label="Notifications" className="glass pop-in absolute bottom-full left-1/2 z-50 mb-3 w-[min(84vw,320px)] -translate-x-1/2 rounded-[28px] p-4 text-(--text) shadow-(--shadow-float) lg:top-0 lg:bottom-auto lg:left-full lg:mb-0 lg:ml-4 lg:translate-x-0">
+              <div role="dialog" aria-label="Notifications" className="glass pop-in fixed inset-x-3 bottom-24 z-50 w-auto rounded-[28px] p-4 text-(--text) shadow-(--shadow-float) md:absolute md:inset-x-auto md:top-0 md:bottom-auto md:left-full md:mb-0 md:ml-4 md:w-[320px]">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[16px] leading-5 font-bold tracking-[-0.01em]">Notifications</h2>
                   <button type="button" aria-label="Close notifications" onClick={() => setBellOpen(false)} className="rounded-full p-2 text-(--muted) hover:bg-(--chip) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={16} /></button>
@@ -135,7 +140,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
               </div>
             )}
           </div>
-          <span className="group relative hidden h-11 w-11 shrink-0 items-center justify-center lg:flex" role="status"
+          <span className="group relative hidden h-11 w-11 shrink-0 items-center justify-center md:flex" role="status"
             aria-label={`Live connection ${live}`} title={`Live: ${live}`}>
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: liveColor }} />
@@ -143,38 +148,53 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             </span>
             <Tip label={live === 'live' ? 'Live updates on' : `Connection: ${live}`} />
           </span>
-          <span className="group relative shrink-0" title="Toggle theme">
-            <ThemeToggle className="h-11 w-11 rounded-full text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text)" />
+          <span className="group relative hidden shrink-0 min-[400px]:block" title="Toggle theme">
+            <ThemeToggle className="h-10 w-10 rounded-full text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text) min-[400px]:h-11 min-[400px]:w-11" />
             <Tip label="Theme" />
           </span>
-          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={`${itemCls(false)} hidden lg:flex`}>
+          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={`${itemCls(false)} hidden md:flex`}>
             <LogOut size={20} aria-hidden />
             <Tip label="Sign out" />
           </button>
         </div>
 
         {/* Avatar alone — portrait-style, distinct per role, no capsule */}
-        <div className="pop-in pointer-events-auto flex justify-center" style={{ animationDelay: '180ms' }}>
-          <span className="group relative shrink-0" title={`${displayName} — ${roleLabel}`}
-            aria-label={`Signed in as ${displayName}, ${roleLabel}`}>
-            <UserAvatar role={user.role} size={46} />
+        <div ref={userRef} className="pop-in pointer-events-auto relative flex justify-center" style={{ animationDelay: '180ms' }}>
+          <button type="button" onClick={() => setUserOpen((v) => !v)} aria-expanded={userOpen}
+            aria-label={`Account: ${displayName}, ${roleLabel}`} title={`${displayName} — ${roleLabel}`}
+            className="group relative shrink-0 rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+            <UserAvatar role={user.role} size={42} className="min-[400px]:h-[46px] min-[400px]:w-[46px]" />
             <span aria-hidden
               className={`absolute -right-1 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white ring-2 ring-(--float-solid) ${
                 user.role === 'admin' ? 'bg-(--accent)' : 'bg-amber-500'}`}>
               {user.role === 'admin' ? <ShieldCheck size={12} /> : <Eye size={12} />}
             </span>
             <Tip label={`${displayName} · ${roleLabel}`} />
-          </span>
+          </button>
+          {userOpen && (
+            <div role="dialog" aria-label="Account" className="glass pop-in absolute right-0 bottom-full z-50 mb-3 w-[min(84vw,260px)] rounded-[28px] p-4 text-(--text) shadow-(--shadow-float) md:top-auto md:bottom-0 md:left-full md:mb-0 md:ml-4">
+              <p className="text-sm font-bold">{displayName}</p>
+              <p className="text-xs text-(--muted)">{roleLabel} · {user.email}</p>
+              <div className="mt-3 flex items-center justify-between rounded-full bg-(--chip)/70 py-1 pr-1 pl-4 text-sm font-semibold">
+                Theme
+                <ThemeToggle className="h-9 w-9 rounded-full bg-(--card) text-(--muted) hover:text-(--text)" />
+              </div>
+              <button type="button" onClick={signOut}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-(--secondary) py-2.5 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
+                <LogOut size={16} aria-hidden /> Sign out
+              </button>
+            </div>
+          )}
         </div>
       </nav>
 
       {(live === 'reconnecting' || live === 'offline' || backLive) && (
-        <p role="status" className={`capsule toast-in fixed top-4 left-1/2 z-[650] flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold whitespace-nowrap ${backLive ? '' : ''}`}>
+        <p role="status" className="capsule toast-in fixed top-4 left-1/2 z-[650] flex max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-center text-[12.5px] font-semibold sm:px-5 sm:text-[13px]">
           <span className={`h-2 w-2 rounded-full ${backLive ? 'live-dot bg-emerald-400' : 'animate-pulse bg-amber-400'}`} aria-hidden />
           {backLive ? 'Back live — data resynced' : live === 'offline' ? 'You are offline — showing last known data' : 'Reconnecting… data stays visible'}
         </p>
       )}
-      <main className="relative z-10 min-w-0 pb-24 lg:pb-0 lg:pl-[104px]">{children}</main>
+      <main className="relative z-10 min-w-0 pb-24 md:pb-0 md:pl-[92px] xl:pl-[104px]">{children}</main>
     </div>
   )
 }

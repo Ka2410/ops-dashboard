@@ -91,6 +91,7 @@ export function MiniMap({ className = '', scene = 'login' }: {
       const start = performance.now()
       const frame = (now: number) => {
         if (cancelled || !map) return
+        if (document.hidden) { raf = requestAnimationFrame(frame); return }
         const t = (now - start) / 1000
         const s = sceneRef.current
         if (s !== lastScene) {

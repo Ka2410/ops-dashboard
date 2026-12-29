@@ -53,6 +53,7 @@ export default function LeafletMap(props: MapProps) {
   const routeGroupRef = useRef<L.LayerGroup | null>(null)
   const rafRef = useRef(0)
   const lastFitKeyRef = useRef('')
+  const drawnRouteRef = useRef('')
   const callbacksRef = useRef(props)
   useEffect(() => { callbacksRef.current = props })
 
@@ -67,12 +68,12 @@ export default function LeafletMap(props: MapProps) {
   const anchor = selected?.pickup ?? { lat: 30.05, lng: 31.25 }
   const nearest = useMemo(
     () =>
-      providers
+      (selected?.status !== 'pending' ? [] : providers)
         .filter((p) => p.status === 'available' && now - Date.parse(p.lastLocationAt) <= 15_000)
         .map((p) => ({ p, meters: Math.round(haversineMeters(anchor, p.location)) }))
         .sort((a, b) => a.meters - b.meters)[0] ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [providers, anchor.lat, anchor.lng, now],
+    [providers, anchor.lat, anchor.lng, now, selected?.status],
   )
   const busyJobs = useMemo(() => {
     const jobs = new Map<string, ServiceRequest>()
@@ -110,7 +111,14 @@ export default function LeafletMap(props: MapProps) {
       const origin = { ...p.location }
       const target = p.phase === 'to-pickup' ? job.pickup : job.destination
       fetchRoute(origin, target).then((route) => {
-        if (live) setJobRoutes((prev) => (prev[key] ? prev : { ...prev, [key]: { route, origin, destination: target } }))
+        if (live) setJobRoutes((prev) => {
+          if (prev[key]) return prev
+          const next = { ...prev, [key]: { route, origin, destination: target } }
+          // Bounded: drop oldest finished-job routes on a long shift.
+          const keys = Object.keys(next)
+          for (const k of keys.slice(0, Math.max(0, keys.length - 24))) delete next[k]
+          return next
+        })
       })
     }
     return () => { live = false }
@@ -190,7 +198,7 @@ export default function LeafletMap(props: MapProps) {
         ${isNearest ? `<span class="chip dist">${distLabel}</span><span class="chip nearest">Nearest</span>` : ''}
         ${(p.status === 'available' || isSel) && !isStale ? '<span class="pulse"></span>' : ''}
         ${p.status === 'busy' && heading !== undefined && !isStale
-          ? `<span class="heading" style="transform:rotate(${heading.toFixed(0)}deg)"></span>` : ''}
+          ? `<span class="heading" style="transform:rotate(${Math.round(heading / 15) * 15}deg)"></span>` : ''}
         <span class="face" style="background:${providerGradient(p.id)}">${esc(initials(p.name))}</span>
         ${isStale ? `<span class="clock">${CLOCK_SVG}</span>` : ''}
       </div>`
@@ -333,7 +341,8 @@ export default function LeafletMap(props: MapProps) {
         : [[selected.pickup.lat, selected.pickup.lng], [selected.destination.lat, selected.destination.lng]] as L.LatLngExpression[]
       L.polyline(pts, { color: BLUE, weight: 13, opacity: 0.18, lineCap: 'round', lineJoin: 'round' }).addTo(group)
       const main = L.polyline(pts, { color: BLUE, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(group)
-      if (!reduced && route) {
+      if (!reduced && route && drawnRouteRef.current !== selected.id) {
+        drawnRouteRef.current = selected.id
         const el = main.getElement() as SVGPathElement | undefined
         if (el) {
           const len = el.getTotalLength()
@@ -416,7 +425,7 @@ export default function LeafletMap(props: MapProps) {
         aria-label="Live provider map of Cairo. Provider details are also available in the list and cards." />
 
       {!selected && !selectedProvider && providers.length > 0 && (
-        <div className="capsule pop-in pointer-events-none absolute top-4 left-4 z-[500] flex items-center gap-4 rounded-full px-4 py-2 text-[12px] font-semibold"
+        <div className="capsule pop-in pointer-events-none absolute top-4 left-4 z-[500] flex max-w-[calc(100%-32px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-full px-3 py-2 text-[11.5px] font-semibold sm:gap-4 sm:px-4 sm:text-[12px]"
           aria-label={`${available} providers available, ${busy} busy, ${pending} pending requests`}>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />{available} available</span>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />{busy} busy</span>
@@ -425,18 +434,18 @@ export default function LeafletMap(props: MapProps) {
       )}
 
 
-      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] flex items-center gap-3 rounded-full px-4 py-2 text-[12px] font-medium text-(--float-muted)">
+      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] hidden items-center gap-3 rounded-full px-4 py-2 text-[12px] font-medium text-(--float-muted) min-[520px]:flex">
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />Available</span>
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />Busy</span>
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
       </div>
 
-      <div className="absolute right-4 bottom-10 z-[500] flex flex-col gap-2">
+      <div className="absolute right-4 bottom-10 z-[500] flex flex-col items-center gap-3">
         <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}
-          className="capsule flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Plus size={20} aria-hidden /></button>
         <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}
-          className="capsule flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Minus size={20} aria-hidden /></button>
       </div>
     </div>

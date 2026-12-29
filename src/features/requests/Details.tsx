@@ -26,6 +26,13 @@ export function Details({ id }: { id: string }) {
       const a = old as { data: ServiceRequest } | undefined, b = next as { data: ServiceRequest }
       return { data: pickNewer(a?.data, b.data) }
     } })
+  const action = useMutation({
+    mutationFn: (kind: 'assign-nearest' | 'reassign') => api(`/api/requests/${id}/${kind}`, { method: 'POST' }),
+    onSettled: async () => {
+      await client.invalidateQueries({ queryKey: ['requests'] })
+      await client.invalidateQueries({ queryKey: ['providers'] })
+    },
+  })
   const cancel = useMutation({
     mutationFn: () => api(`/api/requests/${id}/cancel`, { method: 'POST' }),
     // refresh after failure too: a 409 means our copy is stale
@@ -70,24 +77,44 @@ export function Details({ id }: { id: string }) {
             {rows.map(([k, v]) => (
               <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2 last:border-0">
                 <dt className="text-[11px] text-(--muted)">{k}</dt>
-                <dd className="text-right font-semibold">{v}</dd>
+                <dd className="min-w-0 text-right font-semibold break-words">{v}</dd>
               </div>
             ))}
           </dl>
-          {cancel.error && <p role="alert" className="mt-3 text-sm text-red-600">{cancel.error.message}</p>}
-          {me.data?.data.role === 'admin' && r.status === 'pending' && (
-            <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
-              className="btn-primary mt-5 w-full rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+          {(cancel.error || action.error) && <p role="alert" className="mt-3 text-sm text-red-600">{(cancel.error ?? action.error)?.message}</p>}
+          <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
+            {r.priceEgp != null && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Price <strong>EGP {r.priceEgp}</strong> · {r.zone}{r.outOfZone ? ' (out-of-zone rate)' : ''}</p>}
+            {r.etaLow != null && r.status === 'accepted' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">ETA <strong>{r.etaLow}–{r.etaHigh} min</strong></p>}
+            {r.dispatchReason && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Why this courier: {r.dispatchReason}</p>}
+            {r.batchId && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Batched trip {r.batchId} · stop {r.batchStop}</p>}
+            {r.proofCode && r.status === 'completed' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Proof of delivery code <strong>{r.proofCode}</strong></p>}
+            <a href={`/track/${r.id}`} target="_blank" rel="noreferrer" className="rounded-[20px] bg-(--chip)/70 px-4 py-2 font-semibold text-(--accent) hover:underline">Customer tracking link ↗</a>
+          </div>
+          {me.data?.data.role === 'admin' && r.status === 'pending' && (<>
+            <button type="button" disabled={action.isPending}
+              onClick={() => { action.reset(); action.mutate('assign-nearest') }}
+              className="btn-primary mt-5 w-full rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              {action.isPending ? 'Assigning…' : 'Assign Best Provider'}
+            </button>
+            <button type="button" onClick={() => { cancel.reset(); if (!dialog.current?.open) dialog.current?.showModal() }}
+              className="mt-2 w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
               Cancel Request
+            </button>
+          </>)}
+          {me.data?.data.role === 'admin' && r.status === 'accepted' && (
+            <button type="button" disabled={action.isPending}
+              onClick={() => { action.reset(); action.mutate('reassign') }}
+              className="mt-5 w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              {action.isPending ? 'Transferring…' : 'Reassign to best replacement'}
             </button>
           )}
           {me.data?.data.role === 'viewer' && (
             <p className="mt-5 rounded-[20px] bg-(--chip) px-4 py-3 text-sm text-(--muted)">
-              You are signed in as a read-only viewer. Only an operations admin can cancel a pending request.
+              You are signed in as a read-only viewer. Only an operations admin can assign, reassign or cancel a request.
             </p>
           )}
         </article>
-        <div className="fade-in h-[440px] lg:sticky lg:top-4 lg:h-[calc(100dvh-120px)]">
+        <div className="fade-in h-[380px] sm:h-[440px] lg:sticky lg:top-4 lg:h-[calc(100dvh-120px)]">
           <RealMap providers={providers.data?.data ?? []} selected={r} selectedProvider={null}
             onSelectProvider={() => {}} now={now} requests={[r]} detailsOpen />
         </div>

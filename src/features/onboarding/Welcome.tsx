@@ -25,7 +25,7 @@ function AssignDemo() {
     return () => { clearTimeout(t); clearInterval(iv) }
   }, [])
   return (
-    <div className="glass pop-in absolute right-4 bottom-4 w-[256px] rounded-[20px] p-4 shadow-(--shadow-float)">
+    <div className="glass pop-in absolute right-3 bottom-3 w-[min(256px,calc(100%-24px))] rounded-[20px] p-4 shadow-(--shadow-float) sm:right-4 sm:bottom-4">
       <p className="text-xs text-(--muted)">Request <strong className="text-(--text)">REQ-1036</strong> · Pending</p>
       <p className="mt-1 text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Omar Karim</p>
       <span className={`btn-primary mt-3 flex items-center justify-center gap-2 rounded-full py-2 text-[13px] font-semibold text-white ${found ? '' : 'assign-glow'}`}>
@@ -48,7 +48,7 @@ function RoleMorphDemo() {
     return () => { clearTimeout(t1); clearInterval(iv) }
   }, [])
   return (
-    <div className="glass pop-in absolute bottom-4 left-4 w-[272px] rounded-[20px] p-4 shadow-(--shadow-float)">
+    <div className="glass pop-in absolute bottom-3 left-3 w-[min(272px,calc(100%-24px))] rounded-[20px] p-4 shadow-(--shadow-float) sm:bottom-4 sm:left-4">
       <div className="flex items-center gap-2">
         <span className="relative h-10 w-10 shrink-0">
           <span className={`morph-fade absolute inset-0 ${viewer ? 'scale-90 opacity-0' : 'scale-100 opacity-100'}`}><UserAvatar role="admin" size={40} /></span>
@@ -106,7 +106,7 @@ export function Welcome() {
         </span>
       </header>
 
-      <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 py-10 lg:grid-cols-2" aria-label="Welcome tour">
+      <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 py-6 sm:gap-8 sm:py-10 lg:grid-cols-2" aria-label="Welcome tour">
         <div key={step} className="slide-copy order-2 lg:order-1" aria-live="polite">
           <p className="text-xs font-bold tracking-[.18em] text-(--accent) uppercase">Step {step + 1} of {SCREENS.length}</p>
           <h1 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl">{SCREENS[step].title}</h1>
@@ -134,10 +134,10 @@ export function Welcome() {
 
         <div className="relative order-1 lg:order-2">
           <div key={step} className="stage-morph glass-panel overflow-hidden rounded-[28px]">
-            <MiniMap scene={String(step) as '0' | '1' | '2'} className="h-[340px] w-full sm:h-[440px]" />
+            <MiniMap scene={String(step) as '0' | '1' | '2'} className="h-[300px] w-full min-[480px]:h-[380px] lg:h-[440px]" />
           </div>
           {(
-            <div aria-hidden={step !== 0} className={`glass morph-fade absolute bottom-5 left-5 flex items-center gap-2 rounded-full py-2 pr-5 pl-2 ${step === 0 ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}>
+            <div aria-hidden={step !== 0} className={`glass morph-fade absolute bottom-3 left-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full py-2 pr-4 pl-2 sm:bottom-5 sm:left-5 sm:pr-5 ${step === 0 ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}>
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-(--accent) text-white"><MapPin size={16} aria-hidden /></span>
               <span className="text-sm font-semibold">Live in Cairo<span className="block text-[11px] font-medium text-(--muted)">Route drawing · courier moving · new request</span></span>
             </div>

@@ -33,10 +33,11 @@ it('SLA-risk pending jumps the queue', () => {
 })
 it('reassign guards: viewer 403, pending 409, admin transfers accepted', async () => {
   const accepted = [...store().requests.values()].find((x) => x.status === 'accepted')!
+  const pending = [...store().requests.values()].find((x) => x.status === 'pending')!.id
   const viewer = login('viewer@example.com', 'Viewer123!').id
   const admin = login('admin@example.com', 'Admin123!').id
   expect((await reassign(req(`/api/requests/${accepted.id}/reassign`, viewer, 'POST'), { params: Promise.resolve({ id: accepted.id }) })).status).toBe(403)
-  expect((await reassign(req('/api/requests/REQ-1001/reassign', admin, 'POST'), { params: Promise.resolve({ id: 'REQ-1001' }) })).status).toBe(409)
+  expect((await reassign(req(`/api/requests/${pending}/reassign`, admin, 'POST'), { params: Promise.resolve({ id: pending }) })).status).toBe(409)
   const res = await reassign(req(`/api/requests/${accepted.id}/reassign`, admin, 'POST'), { params: Promise.resolve({ id: accepted.id }) })
   expect(res.status).toBe(200)
   const body = await res.json(); expect(body.data.provider.id).not.toBe(accepted.provider!.id)
@@ -44,9 +45,9 @@ it('reassign guards: viewer 403, pending 409, admin transfers accepted', async (
 it('audit records actions and public tracking hides customer name', async () => {
   const admin = login('admin@example.com', 'Admin123!').id
   const { logAudit } = await import('@/server/store')
-  logAudit('admin@example.com', 'assign', 'REQ-1001', 'test')
+  logAudit('admin@example.com', 'assign', 'REQ-1036', 'test')
   const entries = await (await audit(req('/api/audit', admin), undefined)).json()
   expect(entries.data[0].action).toBe('assign')
-  const t = await (await track(req('/api/track/REQ-1001'), { params: Promise.resolve({ id: 'REQ-1001' }) })).json()
-  expect(t.data.id).toBe('REQ-1001'); expect(t.data.customerName).toBeUndefined()
+  const t = await (await track(req('/api/track/REQ-1036'), { params: Promise.resolve({ id: 'REQ-1036' }) })).json()
+  expect(t.data.id).toBe('REQ-1036'); expect(t.data.customerName).toBeUndefined()
 })

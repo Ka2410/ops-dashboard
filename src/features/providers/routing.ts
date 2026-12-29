@@ -70,6 +70,9 @@ export function fetchRoute(a: Coords, b: Coords): Promise<RoadRoute> {
   if (!hit) {
     hit = fetchOsrm(a, b).catch(() => curvedFallback(a, b))
     cache.set(key, hit)
+    if (cache.size > 200) cache.delete(cache.keys().next().value!) // bounded
+    // A fallback curve must not stick forever: once back online, re-route.
+    void hit.then((r) => { if (!r.road) setTimeout(() => cache.delete(key), 30_000) })
   }
   return hit
 }

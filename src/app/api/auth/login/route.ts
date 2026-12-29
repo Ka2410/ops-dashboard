@@ -4,7 +4,7 @@ import { COOKIE, login, ttlSeconds } from '@/server/auth'
 import { assertOrigin, HttpError, route } from '@/server/http'
 import { logAudit } from '@/server/store'
 
-const body = z.object({ email: z.email(), password: z.string().min(1) })
+const body = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()), password: z.string().min(1) })
 
 export const POST = route(async (req) => {
   assertOrigin(req)

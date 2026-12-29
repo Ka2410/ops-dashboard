@@ -122,7 +122,7 @@ function arriveNewRequest(now: string) {
 export function tick() {
   if (sim.epoch !== store().epoch) { // fresh store (tests/restart): reset counters
     sim.epoch = store().epoch; sim.ticks = 0; sim.nextArrivalTick = 8
-    sim.pauseUntil.clear(); sim.freeSince.clear(); sim.staleUntil.clear(); sim.lastStaleEnd.clear(); sim.alerted.clear()
+    sim.pauseUntil.clear(); sim.freeSince.clear(); sim.staleUntil.clear(); sim.lastStaleEnd.clear(); sim.alerted.clear(); sim.stoppedSince.clear()
   }
   const now = new Date().toISOString()
   sim.ticks++
@@ -136,13 +136,18 @@ export function tick() {
   }
 
   for (const p of [...store().providers.values()]) {
-    // --- stale/offline cycle: only while available, then recovers ---
+    // --- stale/offline cycle: silent for a while, then recovers ---
+    // Covers the periodic stale provider and a courier freed by an Admin
+    // reassign (set offline in the API): offline never dispatches/drifts.
+    if (p.phase === 'offline' && !sim.staleUntil.has(p.id))
+      sim.staleUntil.set(p.id, sim.ticks + 15) // ~45s recovery
     const staleUntil = sim.staleUntil.get(p.id)
-    if (staleUntil !== undefined) {
+    if (staleUntil !== undefined && p.phase !== 'offline') sim.staleUntil.delete(p.id) // stale entry, provider moved on
+    else if (staleUntil !== undefined) {
       if (sim.ticks < staleUntil) continue // silent: location goes stale
       sim.staleUntil.delete(p.id)
       sim.lastStaleEnd.set(p.id, sim.ticks)
-      saveProvider(p, { status: 'available', phase: 'available', activeRequestId: null, lastLocationAt: now })
+      saveProvider(p, { status: 'available', phase: 'available', activeRequestId: null, batchRequestIds: [], lastLocationAt: now })
       sim.freeSince.set(p.id, sim.ticks)
       continue
     }
@@ -157,15 +162,20 @@ export function tick() {
       sim.staleUntil.set('busy-stale', sim.ticks + 12)
       alertOnce('stale-busy', 'anomaly', `${p.name} went stale carrying ${p.activeRequestId} — consider reassigning`)
     }
-    if (sim.staleUntil.has('busy-stale') && p.id === 'PRV-2' && p.activeRequestId) {
-      if (sim.ticks < (sim.staleUntil.get('busy-stale') ?? 0)) continue // frozen, location stale
-      sim.staleUntil.delete('busy-stale'); sim.lastStaleEnd.set('busy-stale', sim.ticks)
-      saveProvider(p, { lastLocationAt: now })
+    if (sim.staleUntil.has('busy-stale') && p.id === 'PRV-2') {
+      if (!p.activeRequestId) { // shipment was reassigned away mid-freeze
+        sim.staleUntil.delete('busy-stale'); sim.lastStaleEnd.set('busy-stale', sim.ticks)
+      } else if (sim.ticks < (sim.staleUntil.get('busy-stale') ?? 0)) {
+        continue // frozen, location stale
+      } else {
+        sim.staleUntil.delete('busy-stale'); sim.lastStaleEnd.set('busy-stale', sim.ticks)
+        saveProvider(p, { lastLocationAt: now })
+      }
     }
     const job = p.activeRequestId ? store().requests.get(p.activeRequestId) : undefined
     if (p.phase === 'to-pickup' || p.phase === 'delivering') {
       if (!job || job.status !== 'accepted') { // safety: never busy without a shipment
-        saveProvider(p, { status: 'available', phase: 'available', activeRequestId: null, lastLocationAt: now })
+        saveProvider(p, { status: 'available', phase: 'available', activeRequestId: null, batchRequestIds: [], lastLocationAt: now })
         sim.freeSince.set(p.id, sim.ticks)
         continue
       }
@@ -202,6 +212,7 @@ export function tick() {
       continue
     }
 
+    if (p.phase !== 'available' || p.status !== 'available') continue // offline/busy handled above
     // --- available: idle drift, then auto-dispatch after a short delay ---
     if (!sim.freeSince.has(p.id)) sim.freeSince.set(p.id, sim.ticks)
     const queue = pending()

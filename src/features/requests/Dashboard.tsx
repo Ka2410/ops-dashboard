@@ -1,7 +1,7 @@
 'use client'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef, flexRender, rowPaginationFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table'
-import { Box, Check, Maximize, Minimize, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Inbox, Keyboard, Search, SlidersHorizontal, TriangleAlert, UserPlus, X } from 'lucide-react'
+import { Box, Check, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Inbox, Keyboard, Search, SlidersHorizontal, TriangleAlert, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -36,10 +36,16 @@ function setParams(changes: Record<string, string>) {
 export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const params = useSearchParams()
   const router = useRouter()
-  const page = Number(params.get('page')) || 1
-  const statusFilter = params.get('status') ?? ''
-  const query = params.get('q') ?? ''
-  const sorting = [{ id: params.get('sort') ?? 'createdAt', desc: params.get('order') !== 'asc' }]
+  const rawPage = Number(params.get('page'))
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1
+  const statusFilter = (STATUSES as readonly string[]).includes(params.get('status') ?? '') ? params.get('status')! : ''
+  const query = (params.get('q') ?? '').slice(0, 100)
+  const sortId = ['createdAt', 'updatedAt', 'customerName', 'status'].includes(params.get('sort') ?? '')
+    ? params.get('sort')! : 'createdAt'
+  const sorting = [{ id: sortId, desc: params.get('order') !== 'asc' }]
+  const listParams = new URLSearchParams({ page: String(page), sort: sortId, order: sorting[0].desc ? 'desc' : 'asc' })
+  if (query) listParams.set('q', query)
+  if (statusFilter) listParams.set('status', statusFilter)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const dialog = useRef<HTMLDialogElement>(null)
   const client = useQueryClient()
@@ -54,6 +60,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const [flash, setFlash] = useState<Record<string, number>>({})
   const [toasts, setToasts] = useState<{ id: number; text: string; ok: boolean }[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
+  const tableSearchRef = useRef<HTMLInputElement>(null)
   const cardEls = useRef(new Map<string, HTMLElement>())
   const detailsEl = useRef<HTMLDivElement>(null)
   const helpDialog = useRef<HTMLDialogElement>(null)
@@ -70,7 +77,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     let t: ReturnType<typeof setTimeout> | undefined
     try { if (view === 'board' && !localStorage.getItem('opsboard-tour-done')) t = setTimeout(() => setTourStep(0), 600) } catch {}
     return () => clearTimeout(t)
-  }, [])
+  }, [view])
   useEffect(() => {
     if (tourStep === null) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') endTour() }
@@ -92,7 +99,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
   const counts = useQuery({
     queryKey: ['requests', 'summary'],
-    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number } }>('/api/requests/summary'),
+    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number; deliveriesToday: number; avgWaitingMinutes: number; slaCompliancePct: number } }>('/api/requests/summary'),
   })
   const boardParams = new URLSearchParams({ pageSize: '30', sort: statusFilter === 'pending' ? 'priority' : 'createdAt', order: 'desc' })
   if (query) boardParams.set('q', query)
@@ -101,11 +108,13 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     queryKey: ['requests', 'board', query, statusFilter],
     queryFn: () => api<List>(`/api/requests?${boardParams}`),
     placeholderData: keepPreviousData,
+    enabled: view === 'board',
   })
   const list = useQuery({
-    queryKey: ['requests', 'list', params.toString()],
-    queryFn: () => api<List>(`/api/requests?${params}`),
+    queryKey: ['requests', 'list', listParams.toString()],
+    queryFn: () => api<List>(`/api/requests?${listParams}`),
     placeholderData: keepPreviousData,
+    enabled: view === 'table',
   })
   const providers = useQuery({
     queryKey: ['providers'],
@@ -134,8 +143,10 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(true); setPaletteQ(''); setPaletteIdx(0) }
       const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')
-      if (!typing && e.key === '?') { e.preventDefault(); helpDialog.current?.showModal() }
-      if (e.key === 'Escape') { setSelectedId(null); setSelectedProvider(null); setPresenting(false); setPaletteOpen(false) }
+      if (!typing && e.key === '?' && !helpDialog.current?.open) { e.preventDefault(); helpDialog.current?.showModal() }
+      if (e.key === 'Escape' && !typing && !dialog.current?.open && !helpDialog.current?.open) {
+        setSelectedId(null); setSelectedProvider(null); setPresenting(false); setPaletteOpen(false)
+      }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -145,6 +156,15 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     queryFn: () => api<{ data: ServiceRequest }>(`/api/requests/${selectedId}`),
     enabled: !!selectedId && view === 'board',
   })
+  useEffect(() => {
+    if (selectedQuery.isError) {
+      // one-shot cleanup of a bad ?selected= id, driven by the query result
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      pushToast(`Request ${selectedId} was not found`, false)
+      setSelectedId(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedQuery.isError])
   const selected = useMemo(
     () => boardRows.find((r) => r.id === selectedId) ?? list.data?.data.find((r) => r.id === selectedId) ?? selectedQuery.data?.data ?? null,
     [boardRows, list.data, selectedId, selectedQuery.data],
@@ -183,7 +203,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     if (query) params.set('q', query)
     if (statusFilter) params.set('status', statusFilter)
     try {
-      const { data } = await api<List>(`/api/requests?${params}`)
+      const first = await api<List>(`/api/requests?${params}`)
+      const data = [...first.data]
+      for (let p = 2; p <= first.meta.totalPages; p++) {
+        params.set('page', String(p))
+        data.push(...(await api<List>(`/api/requests?${params}`)).data)
+      }
       const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
       const csv = [['ID','Customer','Provider','Status','Created','Updated'].join(','),
         ...data.map((r) => [r.id, r.customerName, r.provider?.name ?? '', r.status, r.createdAt, r.updatedAt].map(esc).join(','))].join('\n')
@@ -210,6 +235,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [closing, setClosing] = useState(false)
   const selectRequest = (r: ServiceRequest) => {
+    cancel.reset(); assign.reset(); reassign.reset()
     clearTimeout(closeTimer.current); setClosing(false)
     setSelectedId(r.id); setSelectedProvider(null); setDetailsOpen(true)
   }
@@ -220,14 +246,14 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
   }
   const closeDetails = () => closeSelection(() => setSelectedId(null))
   const closeProvider = () => closeSelection(() => setSelectedProvider(null))
-  const clearFilters = () => setParams({ q: '', status: '' })
+  const clearFilters = () => { if (searchRef.current) searchRef.current.value = ''; if (tableSearchRef.current) tableSearchRef.current.value = ''; setParams({ q: '', status: '' }) }
 
   return (
     <div className="flex flex-col">
       {/* ===== Routex main screen ===== */}
       {view === 'board' && (<section className="flex flex-col gap-3 p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1" aria-label="Request board and live map">
         {/* Floating board card */}
-        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[28px] lg:w-[384px]">
+        {!presenting && (<div data-tour="board" className="glass-panel pop-in relative z-10 flex max-h-[64dvh] w-full shrink-0 flex-col overflow-hidden rounded-[28px] md:max-h-[56dvh] lg:max-h-none lg:w-[320px] xl:w-[384px]">
           <div className="px-5 pt-6 pb-3">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Request Board</h1>
@@ -248,7 +274,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                     timer.current = setTimeout(() => setParams({ q }), 300)
                   }} />
                 {query && (
-                  <button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
+                  <button type="button" aria-label="Clear search" onClick={() => { if (searchRef.current) searchRef.current.value = ''; setParams({ q: '' }) }}
                     className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)">
                     <X size={14} />
                   </button>
@@ -280,7 +306,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             </div>)}
           </div>
 
-          <div className="nice-scroll flex-1 overflow-y-auto px-4 pb-4 outline-none lg:min-h-0" aria-label="Requests list. Use arrow keys to move, Enter to open details."
+          <div className="nice-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 outline-none" aria-label="Requests list. Use arrow keys to move, Enter to open details."
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
@@ -380,7 +406,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
 
         )}
         {/* Map + floating details (details shrinks the map on desktop, bottom sheet on mobile) */}
-        <div className="relative flex min-h-[560px] flex-1 lg:min-h-0">
+        <div className="relative flex min-h-[480px] flex-1 md:min-h-[60dvh] lg:min-h-0">
           <div data-tour="map" className="fade-in relative min-w-0 flex-1">
             <RealMap providers={providers.data?.data ?? []} selected={selected}
               hovered={boardRows.find((r) => r.id === hoveredId) ?? null}
@@ -393,11 +419,11 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
  />
             <button type="button" onClick={() => setPresenting(v=>!v)} aria-label={presenting?'Exit presentation mode':'Presentation mode: map full width'}
-              className="capsule absolute right-4 bottom-24 z-[600] flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
-              {presenting ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}
+              className="capsule absolute right-4 bottom-[152px] z-[600] flex h-11 w-11 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              {presenting ? <PanelLeftOpen size={16} aria-hidden /> : <PanelLeftClose size={16} aria-hidden />}
             </button>
             {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-4 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
-            <div aria-live="polite" className={`capsule pointer-events-none absolute top-4 left-1/2 z-[600] flex -translate-x-1/2 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
+            <div aria-live="polite" className={`capsule pointer-events-none absolute top-16 left-1/2 z-[600] flex -translate-x-1/2 sm:top-4 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
               island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
               <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden />
               <span key={island ?? 'live'} className="number-breathe truncate tabular-nums">{island ?? 'Live'}</span>
@@ -405,12 +431,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
           </div>
 
           <aside aria-label="Selection details"
-            className={`details-slide absolute inset-x-0 bottom-0 z-[600] max-h-[86%] lg:static lg:z-auto lg:max-h-none lg:h-full lg:shrink-0 lg:overflow-hidden ${
+            className={`details-slide fixed inset-x-3 bottom-24 z-[650] max-h-[76dvh] md:inset-x-auto md:right-4 md:top-4 md:bottom-4 md:w-[360px] md:max-h-none lg:absolute lg:right-4 lg:top-4 lg:bottom-4 lg:w-[320px] xl:static xl:z-auto xl:h-full xl:max-h-none xl:shrink-0 xl:overflow-hidden ${
               selected || liveProvider
-                ? 'sheet-in lg:ml-4 lg:w-[348px] lg:opacity-100'
-                : 'pointer-events-none hidden lg:ml-0 lg:block lg:w-0 lg:opacity-0'
+                ? 'sheet-in xl:ml-4 xl:w-[348px] xl:opacity-100'
+                : 'pointer-events-none hidden xl:ml-0 xl:block xl:w-0 xl:opacity-0'
             }`}>
-            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter h-full w-full overflow-y-auto rounded-[28px] p-5 lg:w-[348px] ${closing ? 'details-closing' : ''}`}>
+            <div ref={detailsEl} key={selected?.id ?? liveProvider?.id ?? 'none'} className={`glass nice-scroll details-enter max-h-[76dvh] w-full overflow-y-auto rounded-[28px] p-5 md:h-full md:max-h-none xl:w-[348px] ${closing ? 'details-closing' : ''}`}>
             {selected ? (
             <article aria-label={`Details for ${selected.id}`}>
               <header className="flex items-center gap-2 text-xs text-(--muted)">
@@ -509,7 +535,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
                     className="btn-primary flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
                     <UserPlus size={16} aria-hidden /> {assign.isPending ? 'Assigning…' : 'Assign Best Provider'}
                   </button>
-                  <button type="button" onClick={() => { cancel.reset(); dialog.current?.showModal() }}
+                  <button type="button" onClick={() => { cancel.reset(); if (!dialog.current?.open) dialog.current?.showModal() }}
                     className="w-full rounded-full bg-(--secondary) py-3 text-sm font-semibold transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
                     Cancel Request
                   </button>
@@ -587,18 +613,18 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
                 <Download size={14} aria-hidden /> Export CSV
               </button>
-              <button type="button" aria-label="Keyboard shortcuts" onClick={() => helpDialog.current?.showModal()} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--secondary) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              <button type="button" aria-label="Keyboard shortcuts" onClick={() => { if (!helpDialog.current?.open) helpDialog.current?.showModal() }} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--secondary) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
                 <Keyboard size={16} aria-hidden />
               </button>
             </span>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <label className="relative min-w-[240px] flex-1">
+            <label className="relative min-w-[200px] flex-1">
               <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-(--muted)" aria-hidden />
-              <input aria-label="Search all requests" placeholder="Search ID, customer, status…" defaultValue={query} maxLength={100}
+              <input ref={tableSearchRef} aria-label="Search all requests" placeholder="Search ID, customer, status…" defaultValue={query} maxLength={100}
                 className="h-11 w-full rounded-full border border-transparent bg-(--chip) pr-9 pl-10 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20"
                 onChange={(e) => { const q = e.target.value; clearTimeout(timer.current); timer.current = setTimeout(() => setParams({ q }), 300) }} />
-              {query && (<button type="button" aria-label="Clear search" onClick={() => setParams({ q: '' })}
+              {query && (<button type="button" aria-label="Clear search" onClick={() => { if (tableSearchRef.current) tableSearchRef.current.value = ''; setParams({ q: '' }) }}
                 className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-(--muted) transition hover:bg-(--border) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"><X size={14} /></button>)}
             </label>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
@@ -614,11 +640,11 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               {(statusFilter || query) && <button type="button" onClick={clearFilters} className="ml-1 text-xs font-semibold text-(--accent) hover:underline">Clear All</button>}
             </div>
           </div>
-          <div className="mt-5 grid grid-cols-3 gap-3" aria-label="Key performance indicators">
+          <div className="mt-5 grid grid-cols-1 gap-3 min-[520px]:grid-cols-3" aria-label="Key performance indicators">
             {[
-              { label: 'Deliveries today', value: counts.data?.data.completed, suffix: '' },
-              { label: 'Avg waiting (pending)', value: boardRows.filter(r=>r.status==='pending').length ? Math.round(boardRows.filter(r=>r.status==='pending').reduce((a,r)=>a+(now-Date.parse(r.createdAt))/60000,0)/boardRows.filter(r=>r.status==='pending').length) : 0, suffix: ' min' },
-              { label: 'SLA compliance', value: counts.data ? Math.max(0, Math.round(100*(1-(counts.data.data.slaBreaches/Math.max(1,counts.data.data.pending+counts.data.data.completed))))) : undefined, suffix: '%' },
+              { label: 'Deliveries today', value: counts.data?.data.deliveriesToday, suffix: '' },
+              { label: 'Avg waiting (pending)', value: counts.data?.data.avgWaitingMinutes, suffix: ' min' },
+              { label: 'SLA compliance', value: counts.data?.data.slaCompliancePct, suffix: '%' },
             ].map(k => (
               <div key={k.label} className="rounded-[20px] border border-(--border) bg-(--card) p-4 shadow-(--shadow-card)">
                 <span className="block text-[11px] font-semibold tracking-wide text-(--muted) uppercase">{k.label}</span>
@@ -664,7 +690,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             </div>
           )}
           <div className="nice-scroll mt-4 overflow-x-auto rounded-[20px] border border-(--border) bg-(--card) shadow-(--shadow-card)">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
                 {table.getHeaderGroups().map((g) => (
                   <tr key={g.id} className="border-b border-(--border) text-xs tracking-wide text-(--muted) uppercase">
@@ -712,12 +738,12 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
 
       {paletteOpen && (() => {
         const q = paletteQ.toLowerCase()
-        const reqs = boardRows.filter(r=>!q||`${r.id} ${r.customerName} ${r.status}`.toLowerCase().includes(q)).slice(0,6)
+        const reqs = (view === 'table' ? (list.data?.data ?? []) : boardRows).filter(r=>!q||`${r.id} ${r.customerName} ${r.status}`.toLowerCase().includes(q)).slice(0,6)
         const provs = (providers.data?.data??[]).filter(p=>!q||`${p.id} ${p.name} ${p.status} ${p.phase}`.toLowerCase().includes(q)).slice(0,4)
-        const items = [...reqs.map(r=>({kind:'request' as const, id:r.id, title:`${r.id} · ${r.customerName}`, sub:r.status, run:()=>{clearTimeout(closeTimer.current);setClosing(false);setSelectedId(r.id);setSelectedProvider(null);setDetailsOpen(true)}})),
-                       ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>{clearTimeout(closeTimer.current);setClosing(false);setSelectedProvider(p);setSelectedId(null);setDetailsOpen(true)}}))]
+        const items = [...reqs.map(r=>({kind:'request' as const, id:r.id, title:`${r.id} · ${r.customerName}`, sub:r.status, run:()=>{ if (view === 'table') { router.push(`/?selected=${encodeURIComponent(r.id)}`); return } clearTimeout(closeTimer.current);setClosing(false);setSelectedId(r.id);setSelectedProvider(null);setDetailsOpen(true)}})),
+                       ...provs.map(p=>({kind:'provider' as const, id:p.id, title:p.name, sub:`${p.phase} · ${p.id}`, run:()=>{ if (view === 'table') { router.push('/map'); return } clearTimeout(closeTimer.current);setClosing(false);setSelectedProvider(p);setSelectedId(null);setDetailsOpen(true)}}))]
         return (
-        <div className="fixed inset-0 z-[800] flex items-start justify-center bg-black/45 p-4 pt-[12vh] backdrop-blur-[2px]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
+        <div className="fixed inset-0 z-[800] flex items-start justify-center bg-black/45 p-3 pt-[10dvh] backdrop-blur-[2px] sm:p-4 sm:pt-[12vh]" role="dialog" aria-label="Command palette" onClick={()=>setPaletteOpen(false)}>
           <div className="glass pop-in w-full max-w-lg overflow-hidden rounded-[28px] shadow-(--shadow-float)" onClick={e=>e.stopPropagation()}>
             <input autoFocus value={paletteQ} onChange={e=>{setPaletteQ(e.target.value);setPaletteIdx(0)}} placeholder="Search requests and providers…"
               aria-label="Search requests and providers"
@@ -753,7 +779,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
         ]
         const step = steps[tourStep]
         return (
-        <div className="fixed inset-x-0 bottom-24 z-[750] flex justify-center px-4 lg:bottom-8" role="dialog" aria-label="Guided tour">
+        <div className="fixed inset-x-0 bottom-24 z-[750] flex justify-center px-3 sm:px-4 md:bottom-8" role="dialog" aria-label="Guided tour">
           <div className="glass pop-in w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float)">
             <p className="text-[11px] font-bold tracking-[.16em] text-(--accent) uppercase">Tour {tourStep+1} / {steps.length}</p>
             <h2 className="mt-1 text-[20px] leading-6 font-extrabold tracking-[-0.02em]">{step.title}</h2>
@@ -768,7 +794,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
             </div>
           </div>
         </div>) })()}
-      <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] lg:bottom-5 flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-24 left-1/2 z-[700] flex w-max max-w-[94vw] -translate-x-1/2 flex-col items-center gap-2 md:bottom-5" role="status" aria-live="polite">
         {toasts.map((t) => (
           <p key={t.id} className={`toast-in flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(10,14,24,.35)] ${t.ok ? 'bg-[#14161c]/95' : 'bg-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${t.ok ? 'bg-emerald-400' : 'bg-white'}`} aria-hidden />{t.text}

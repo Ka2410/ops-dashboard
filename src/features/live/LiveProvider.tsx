@@ -21,7 +21,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const prevStatus = useRef(new Map<string, string>())
   const prevPickedUp = useRef(new Map<string, string | null>())
   const staleNotified = useRef(new Set<string>())
+  const recentText = useRef(new Map<string, number>())
   const push = useCallback((kind: AppNotification['kind'], text: string) => {
+    // Anomaly conditions re-alert server-side; don't spam the bell with
+    // the identical text more than once a minute.
+    const last = recentText.current.get(text) ?? 0
+    if (kind === 'anomaly' && Date.now() - last < 60_000) return
+    recentText.current.set(text, Date.now())
     const n: AppNotification = { id: crypto.randomUUID(), kind, text, at: Date.now(), read: false }
     setItems((old) => [n, ...old].slice(0, 30))
   }, [])
@@ -105,8 +111,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       })
     }
     const offline = () => { close(); setState('offline') }
+    const visible = () => {
+      if (document.visibilityState !== 'visible' || stopped) return
+      void resync(['requests']); void resync(['providers'])
+    }
     addEventListener('offline', offline)
     addEventListener('online', connect)
+    document.addEventListener('visibilitychange', visible)
     connect()
     return () => {
       stopped = true
@@ -114,6 +125,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(throttle)
       removeEventListener('offline', offline)
       removeEventListener('online', connect)
+      document.removeEventListener('visibilitychange', visible)
     }
   }, [client, push])
 
