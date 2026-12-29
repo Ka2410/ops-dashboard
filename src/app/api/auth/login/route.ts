@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { COOKIE, login, ttlSeconds } from '@/server/auth'
+import { COOKIE, cookieOptions, login } from '@/server/auth'
 import { assertOrigin, HttpError, route } from '@/server/http'
 import { logAudit } from '@/server/store'
 
@@ -13,9 +13,6 @@ export const POST = route(async (req) => {
   const { id, user } = login(parsed.data.email, parsed.data.password)
   logAudit(user.email, 'login', user.email, `Signed in as ${user.role}`)
   const res = NextResponse.json({ data: user })
-  res.cookies.set(COOKIE, id, {
-    httpOnly: true, sameSite: 'lax', path: '/', maxAge: ttlSeconds(),
-    secure: process.env.COOKIE_SECURE === 'true',
-  })
+  res.cookies.set(COOKIE, id, cookieOptions())
   return res
 })

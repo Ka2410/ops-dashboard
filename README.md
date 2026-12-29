@@ -183,8 +183,10 @@ sync protocol, and design decisions in depth.
 | Unauthenticated | `401` | `401` |
 
 Protected routes redirect to `/login`; an expired session returns to
-login and closes the SSE stream. Sessions last 12 hours with sliding
-renewal on use.
+login and closes the SSE stream. Sessions are stateless signed cookies
+(HMAC-SHA256, `httpOnly`, `SameSite=Lax`, `Secure` in production) lasting
+12 hours with sliding renewal on use — any server instance can verify a
+session another instance issued, so login works on serverless hosting.
 
 ## API reference
 
@@ -229,8 +231,14 @@ coordinates).
 
 ## Security notes
 
-- Opaque server-side session IDs in an `httpOnly` cookie. In production:
-  `COOKIE_SECURE=true`, `SameSite=Lax/Strict`, short TTL, rotate on login.
+- Stateless signed session cookie (`v1.<payload>.<HMAC-SHA256>`, `httpOnly`,
+  `SameSite=Lax`, `Secure` in production, 12 h sliding TTL). The signing
+  secret comes from `SESSION_SECRET`; a documented dev-only fallback keeps
+  local runs and the demo zero-setup, so **production must set a real
+  `SESSION_SECRET`** (long random value, never committed). Tampered or
+  expired tokens are rejected, and the role is re-checked against the
+  account record. Logout clears the cookie; a copied token remains valid
+  until expiry (no server-side revocation list in this mock).
 - Mutations verify `Origin` against `Host` (CSRF defense for this cookie
   mock API); production should add CSRF tokens or Strict + custom-header
   checks.
@@ -272,7 +280,7 @@ src/
     providers/          Leaflet map, OSRM routing
     requests/           Board, table, details
     ui/                 App shell, logo, shared primitives
-  server/               Seeded store, sessions, domain logic, simulator, event bus
+  server/               Seeded store, signed-cookie sessions, domain logic, simulator, event bus
   shared/               Domain + live-event types, pure logic
 tests/                  Vitest suites
 e2e/                    Playwright critical flows
@@ -286,7 +294,8 @@ Copy `.env.example` to `.env.local` to override; defaults work as-is.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SESSION_TTL_SECONDS` | `43200` (12 h) | Session lifetime, sliding on use |
-| `COOKIE_SECURE` | `false` | Set `true` behind HTTPS in production |
+| `SESSION_SECRET` | _(dev fallback)_ | Signs session cookies; set a long random value in production |
+| `COOKIE_SECURE` | _(on in production)_ | `false` only for local prod builds over http; `true` forces it |
 | `SIMULATOR_AUTOSTART` | `true` | `false` freezes live data (used by E2E) |
 | `SIMULATOR_TICK_MS` | `3000` | Simulator tick (accelerated demo time) |
 | `SIMULATOR_SEED` | `42` | Deterministic seed |
@@ -319,9 +328,9 @@ summary on the Providers page.
 
 Stated plainly, as the brief asks:
 
-- Single Node process; state, audit log, and sessions are in-memory and
-  reset on restart. Production would use a database and shared session
-  store.
+- App state and audit log are in-memory per instance and reset on restart
+  (sessions are stateless signed cookies, so login itself survives
+  serverless instance churn). Production would use a database.
 - Map tiles and OSRM routing need internet; offline there is a curved
   route fallback and distances are approximate.
 - Dispatch ranking uses straight-line distance × road factor (the map

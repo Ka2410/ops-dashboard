@@ -127,9 +127,12 @@ Key decisions:
 - Every route handler resolves the session and checks the role
   server-side (`requireUser(req, 'admin')` for mutations and audit);
   the UI mirrors permissions but is never the boundary.
-- Opaque session IDs in an `httpOnly` cookie, 12-hour sliding TTL.
-  Production hardening: `COOKIE_SECURE=true`, `SameSite=Lax/Strict`,
-  short TTL, rotate on login.
+- Stateless signed session cookie (`v1.<payload>.<HMAC-SHA256>`, `httpOnly`,
+  `SameSite=Lax`, `Secure` in production, 12-hour sliding TTL re-issued on
+  authenticated API use). Secret from `SESSION_SECRET` with a documented
+  dev-only fallback; production must set a real secret. No server-side
+  session store, so login works across serverless instances; logout clears
+  the cookie (copied tokens live until expiry — no revocation list).
 - Mutations verify `Origin` vs `Host` as CSRF defense for the cookie
   mock API; production adds CSRF tokens or Strict + custom-header checks.
 - Error contract is uniform: `401` unauthenticated, `403` wrong role,
