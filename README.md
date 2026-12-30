@@ -98,7 +98,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 
 ### 8. Audit log — Admin only
 ![Admin audit log](docs/screenshots/09-audit-log.jpg)
-*Investigation center over real operational events only: summary strip, search + type/actor/driver/time filters, hour-grouped timeline with expandable before → after, dispatch score/reason and request/driver/tracking links, CSV export, and a live pause that freezes reading while new events queue up. No login or Copilot-question noise. (Screenshot predates the redesign.)*
+*Investigation center over real operational events only: summary strip, search + type/actor/driver/time filters, hour-grouped timeline with expandable before → after, dispatch score/reason and request/driver/tracking links, CSV export, and a live pause that freezes reading while new events queue up. No login or Copilot-question noise.*
 
 ### 9. Mobile — board & providers
 <p align="center">
