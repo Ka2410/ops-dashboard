@@ -28,19 +28,19 @@ function LiveStatCard() {
     <div className="glass absolute top-6 right-6 flex items-center gap-4 rounded-[20px] px-5 py-4 shadow-(--shadow-float)">
       <span>
         <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums">{d ? <CountUp value={d.deliveredToday} /> : '—'}</span>
-        <span className="mt-1 block text-[11px] font-medium text-(--muted)">delivered today</span>
+        <span className="mt-1 block text-xs font-medium text-(--muted)">delivered today</span>
       </span>
       <span className="h-9 w-px bg-(--border)" aria-hidden />
       <span>
         <span className="block text-[22px] leading-none font-extrabold tracking-tight tabular-nums">{d ? <CountUp value={d.pending} /> : '—'}</span>
-        <span className="mt-1 block text-[11px] font-medium text-(--muted)">pending now</span>
+        <span className="mt-1 block text-xs font-medium text-(--muted)">pending now</span>
       </span>
       <span className="h-9 w-px bg-(--border)" aria-hidden />
       <span>
         <span className="flex items-center gap-2 text-[22px] leading-none font-extrabold tracking-tight">
           <span className="h-2.5 w-2.5 live-dot rounded-full bg-emerald-500" aria-hidden />{d ? d.couriersLive : '—'}
         </span>
-        <span className="mt-1 block text-[11px] font-medium text-(--muted)">couriers live</span>
+        <span className="mt-1 block text-xs font-medium text-(--muted)">couriers live</span>
       </span>
     </div>
   )
@@ -97,9 +97,9 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
                   <UserAvatar role={d.role} size={38} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-bold tracking-tight">{d.name}</span>
-                    <span className="block truncate text-[11px] text-(--muted)">{d.email} · {d.hint}</span>
+                    <span className="block truncate text-xs text-(--muted)">{d.email} · {d.hint}</span>
                   </span>
-                  <span className={`rounded-full px-2 py-1 text-[11px] font-bold ${d.role === 'admin' ? 'bg-[rgba(125,184,255,.30)] text-[#1d4fd0]' : 'bg-[rgba(247,209,84,.38)] text-[#7a5b00]'}`}>{d.label}</span>
+                  <span className={`rounded-full px-2 py-1 text-xs font-bold ${d.role === 'admin' ? 'tone-accepted' : 'tone-pending'}`}>{d.label}</span>
                 </button>
               ))}
             </div>
@@ -111,7 +111,7 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
               <input name="password" type="password" required autoComplete="new-password" placeholder="••••••••"
                 className="mt-2 h-[52px] w-full rounded-full border border-(--border) bg-(--panel) px-4 py-3 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:ring-2 focus:ring-(--accent)/25" />
             </label>
-            {login.error && <p role="alert" className="mt-4 rounded-[20px] bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{login.error.message}</p>}
+            {login.error && <p role="alert" className="mt-4 rounded-[20px] tone-cancelled px-4 py-3 text-sm font-medium">{login.error.message}</p>}
             <button disabled={login.isPending}
               className="btn-primary mt-6 min-h-[52px] w-full rounded-full py-3.5 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
               {login.isPending ? 'Signing in…' : 'Sign in'}

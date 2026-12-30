@@ -16,23 +16,42 @@ async function login(page: import('@playwright/test').Page, email: string, passw
 
 test('admin can filter, open details and cancel a pending request', async ({ page }) => {
   await login(page, 'admin@example.com', 'Admin123!')
-  await page.getByRole('button', { name: 'pending', exact: true }).first().click()
-  await expect(page.locator('article').first()).toContainText(/pending/i, { timeout: 30000 })
-  await page.locator('article').first().click()
-  await expect(page.getByRole('button', { name: 'Assign Best Provider' })).toBeVisible()
-  await page.getByRole('button', { name: 'Cancel Request' }).click()
+  await page.getByRole('button', { name: /^Pending/ }).first().click()
+  const card = page.getByRole('button', { name: /REQ-.*, pending/ }).last()
+  await expect(card).toBeVisible({ timeout: 30000 })
+  const cardName = await card.innerText()
+  const requestId = cardName.match(/REQ-\d+/)?.[0]
+  expect(requestId).toBeTruthy()
+  await card.click()
+  await expect(page.getByRole('button', { name: 'Assign best provider' })).toBeVisible()
+  await expect(page.getByText('Assignment candidates')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel request' }).click()
   await page.getByRole('button', { name: 'Yes, cancel' }).click()
-  await expect(page.getByText(/cancelled/)).toBeVisible()
+  // Real success required — no honest-conflict fallback. The frozen-mode
+  // journal replay defect that hid behind that fallback is fixed; a 409
+  // here is a regression and must fail this test.
+  await expect(page.getByText(`${requestId} cancelled`)).toBeVisible()
+  await expect(page.getByText(/could not be applied to the live world/)).toHaveCount(0)
+  // The cancellation persists across reload (journal replay, same browser).
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
+  const status = await page.evaluate(async (id) => {
+    const res = await fetch(`/api/requests/${id}`)
+    const body = await res.json()
+    return body.data?.status ?? body.status
+  }, requestId)
+  expect(status).toBe('cancelled')
 })
 
 test('viewer is read-only and cannot cancel or assign', async ({ page }) => {
   await login(page, 'viewer@example.com', 'Viewer123!')
   await expect(page.getByText('Read-only').first()).toBeVisible()
-  await page.getByRole('button', { name: 'pending', exact: true }).first().click()
-  await expect(page.locator('article').first()).toContainText(/pending/i, { timeout: 30000 })
-  await page.locator('article').first().click()
-  await expect(page.getByRole('button', { name: 'Cancel Request' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Assign Best Provider' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Pending/ }).first().click()
+  const card = page.getByRole('button', { name: /REQ-.*, pending/ }).first()
+  await expect(card).toBeVisible({ timeout: 30000 })
+  await card.click()
+  await expect(page.getByRole('button', { name: 'Cancel request' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Assign best provider' })).toHaveCount(0)
 })
 
 test('request list error state recovers via Retry', async ({ page }) => {
@@ -42,18 +61,18 @@ test('request list error state recovers via Retry', async ({ page }) => {
     return route.continue()
   })
   await login(page, 'admin@example.com', 'Admin123!')
-  await expect(page.getByRole('alert').filter({ hasText: 'Could not load data' }).first()).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' }).first()).toBeVisible()
   fail = false
   await page.getByRole('button', { name: 'Retry' }).first().click()
-  await expect(page.getByRole('button', { name: 'View Details' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /REQ-/ }).first()).toBeVisible()
 })
 
-test('all requests table lives on its own page and row click selects on board', async ({ page }) => {
+test('all requests table lives on its own page and ID link selects on board', async ({ page }) => {
   await login(page, 'admin@example.com', 'Admin123!')
   await page.getByRole('link', { name: 'All Requests' }).click()
   await expect(page.getByRole('heading', { name: 'All Requests' })).toBeVisible()
   await expect(page.getByLabel('Search all requests')).toBeVisible()
-  await page.locator('tbody tr').first().click()
+  await page.locator('tbody tr').first().getByRole('link', { name: /REQ-/ }).click()
   await expect(page).toHaveURL(/selected=REQ-/)
   await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
 })
@@ -118,7 +137,7 @@ for (const width of [360, 430, 768, 1024, 1280]) {
       expect(panel && plus && panel.y + panel.height <= plus.y - 8).toBeTruthy() // clean gap, no overlap
     }
     expect(plus && minus && plus.y + plus.height <= minus.y - 8).toBeTruthy() // clean gap, no overlap
-    const copilot = await page.getByRole('button', { name: 'AI Ops Copilot' }).boundingBox()
+    const copilot = await page.getByRole('button', { name: 'Ops Copilot' }).boundingBox()
     const attribution = await page.locator('.leaflet-control-attribution').boundingBox()
     const overlaps = (a: typeof copilot, b: typeof copilot) => !!a && !!b &&
       a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
@@ -158,4 +177,15 @@ test('duplicate and outdated live events never overwrite newer state', async ({ 
   await page.goto('/map')
   await expect(page.getByText(provider.name).first()).toBeVisible()
   await expect(page.getByText('OUTDATED NAME')).toHaveCount(0)
+})
+
+test('sign out ends the session and viewer can sign in after', async ({ page }) => {
+  await login(page, 'admin@example.com', 'Admin123!')
+  await page.getByRole('button', { name: 'Sign out' }).first().click()
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel(/email/i).fill('viewer@example.com')
+  await page.getByLabel(/password/i).fill('Viewer123!')
+  await page.getByRole('button', { name: /sign in|log in/i }).click()
+  await expect(page.getByRole('heading', { name: 'Request Board' })).toBeVisible()
+  await expect(page.getByText('Read-only').first()).toBeVisible()
 })

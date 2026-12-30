@@ -34,10 +34,8 @@ export function Details({ id }: { id: string }) {
         throw new Error(`${id} was not assigned — it is still ${res.data.status}. No courier was free; auto-dispatch assigns it when one finishes.`)
       return res
     },
-    onSettled: async () => {
-      await client.invalidateQueries({ queryKey: ['requests'] })
-      await client.invalidateQueries({ queryKey: ['providers'] })
-    },
+    onSuccess: (res) => { client.setQueryData(['requests', 'detail', id], res) },
+    onSettled: () => { void client.invalidateQueries({ queryKey: ['requests'] }); void client.invalidateQueries({ queryKey: ['providers'] }) },
   })
   const cancel = useMutation({
     mutationFn: async () => {
@@ -45,13 +43,21 @@ export function Details({ id }: { id: string }) {
       if (res.data.status !== 'cancelled') throw new Error(`${id} was not cancelled — it is ${res.data.status} now.`)
       return res
     },
+    onSuccess: (res) => { client.setQueryData(['requests', 'detail', id], res); dialog.current?.close() },
     // refresh after failure too: a 409 means our copy is stale
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); dialog.current?.close() },
+    onSettled: () => { void client.invalidateQueries({ queryKey: ['requests'] }) },
   })
-  if (request.isPending) return <p role="status" className="p-6 text-sm text-(--muted)">Loading…</p>
+  if (request.isPending) return (
+    <div role="status" aria-label="Loading request details" className="mx-auto flex max-w-3xl flex-col gap-3 p-6">
+      <div className="skeleton h-6 w-48 rounded-full" />
+      <div className="skeleton h-4 w-full rounded-full" />
+      <div className="skeleton h-4 w-2/3 rounded-full" />
+      <div className="skeleton h-40 w-full rounded-[20px]" />
+    </div>
+  )
   if (!request.data) return (
     <p role="alert" className="p-6 text-sm">
-      {request.error instanceof ApiError && request.error.status === 404 ? 'Request not found.' : 'Could not load the request.'}{' '}
+      {request.error instanceof ApiError && request.error.status === 404 ? 'Request not found.' : 'The request could not be loaded — the connection or session may have dropped. Retry, or go back to the board.'}{' '}
       <button className="font-semibold text-(--accent) hover:underline" onClick={() => request.refetch()}>Retry</button>{' '}
       <Link className="font-semibold text-(--accent) hover:underline" href="/">Back</Link>
     </p>
@@ -86,12 +92,12 @@ export function Details({ id }: { id: string }) {
           <dl className="mt-4 flex flex-col text-sm">
             {rows.map(([k, v]) => (
               <div key={k} className="flex items-baseline justify-between gap-6 border-b border-(--border) py-2 last:border-0">
-                <dt className="text-[11px] text-(--muted)">{k}</dt>
+                <dt className="text-xs text-(--muted)">{k}</dt>
                 <dd className="min-w-0 text-right font-semibold break-words">{v}</dd>
               </div>
             ))}
           </dl>
-          {(cancel.error || action.error) && <p role="alert" className="mt-3 text-sm text-red-600">{(cancel.error ?? action.error)?.message}</p>}
+          {(cancel.error || action.error) && <p role="alert" className="mt-3 text-sm text-(--danger-text)">{(cancel.error ?? action.error)?.message}</p>}
           <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
             {r.priceEgp != null && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">Price <strong>EGP {r.priceEgp}</strong> · {r.zone}{r.outOfZone ? ' (out-of-zone rate)' : ''}</p>}
             {r.etaLow != null && r.status === 'accepted' && <p className="rounded-[20px] bg-(--chip)/70 px-4 py-2">ETA <strong>{r.etaLow}–{r.etaHigh} min</strong></p>}

@@ -3,25 +3,25 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Coords, Provider, RequestStatus } from '@/shared/types'
 
 export const STATUS_STYLE: Record<RequestStatus, { dot: string; bg: string; text: string }> = {
-  pending: { dot: '#d99a00', bg: 'rgba(245,197,66,.28)', text: '#8a5d00' },
-  accepted: { dot: '#2f6bff', bg: 'rgba(125,184,255,.30)', text: '#1d4fd0' },
-  completed: { dot: '#22a06b', bg: 'rgba(134,239,172,.38)', text: '#14713f' },
-  cancelled: { dot: '#e5484d', bg: 'rgba(252,165,165,.36)', text: '#b42318' },
+  pending: { dot: 'var(--pending-dot)', bg: 'var(--pending-bg)', text: 'var(--pending-text)' },
+  accepted: { dot: 'var(--accepted-dot)', bg: 'var(--accepted-bg)', text: 'var(--accepted-text)' },
+  completed: { dot: 'var(--completed-dot)', bg: 'var(--completed-bg)', text: 'var(--completed-text)' },
+  cancelled: { dot: 'var(--cancelled-dot)', bg: 'var(--cancelled-bg)', text: 'var(--cancelled-text)' },
 }
 export function StatusBadge({ status }: { status: RequestStatus }) {
   const s = STATUS_STYLE[status]
   return (
     <span className={`status-badge status-${status} inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]`}
       style={{ background: s.bg, color: s.text }}>
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />{status}
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />{status[0].toUpperCase() + status.slice(1)}
     </span>
   )
 }
 export function ProviderBadge({ status, stale, phase }: { status: Provider['status']; stale?: boolean; phase?: Provider['phase'] }) {
   const map = {
-    available: { dot: '#22a06b', bg: 'rgba(134,239,172,.38)', text: '#14713f' },
-    busy: { dot: '#2f6bff', bg: 'rgba(125,184,255,.30)', text: '#1d4fd0' },
-    offline: { dot: '#8a8f98', bg: 'rgba(203,213,225,.45)', text: '#55606e' },
+    available: { dot: 'var(--completed-dot)', bg: 'var(--completed-bg)', text: 'var(--completed-text)' },
+    busy: { dot: 'var(--accepted-dot)', bg: 'var(--accepted-bg)', text: 'var(--accepted-text)' },
+    offline: { dot: 'var(--offline-dot)', bg: 'var(--offline-bg)', text: 'var(--offline-text)' },
   }[status]
   return (
     <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold capitalize shadow-[inset_0_0_0_1px_rgba(255,255,255,.35)]"
@@ -62,11 +62,11 @@ export const initials = (name: string) => name.split(' ').map((w) => w[0]).slice
 
 // Distinct local gradient avatars per provider (no external photos).
 export const PROVIDER_GRADIENTS = [
-  'linear-gradient(135deg,#f59e0b,#ef4444)', 'linear-gradient(135deg,#06b6d4,#3b82f6)',
-  'linear-gradient(135deg,#a855f7,#ec4899)', 'linear-gradient(135deg,#22c55e,#14b8a6)',
-  'linear-gradient(135deg,#f97316,#facc15)', 'linear-gradient(135deg,#6366f1,#06b6d4)',
-  'linear-gradient(135deg,#ec4899,#f43f5e)', 'linear-gradient(135deg,#84cc16,#22c55e)',
-  'linear-gradient(135deg,#0ea5e9,#6366f1)', 'linear-gradient(135deg,#78716c,#a8a29e)',
+  'linear-gradient(135deg,#9a3412,#7c2d12)', 'linear-gradient(135deg,#075985,#0c4a6e)',
+  'linear-gradient(135deg,#6d28d9,#4c1d95)', 'linear-gradient(135deg,#166534,#14532d)',
+  'linear-gradient(135deg,#9a3412,#831843)', 'linear-gradient(135deg,#3730a3,#155e75)',
+  'linear-gradient(135deg,#9d174d,#881337)', 'linear-gradient(135deg,#3f6212,#365314)',
+  'linear-gradient(135deg,#075985,#3730a3)', 'linear-gradient(135deg,#44403c,#292524)',
 ]
 export function providerGradient(id: string) {
   const n = Number(id.replace(/\D/g, '')) || 1
@@ -82,7 +82,7 @@ export function ProviderAvatar({ id, name, size = 40 }: { id: string; name: stri
 }
 export function ReadOnlyPill() {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(247,209,84,.38)] px-3 py-1 text-xs font-bold text-[#7a5b00]"
+    <span className="inline-flex items-center gap-2 rounded-full tone-pending px-3 py-1 text-xs font-bold"
       title="Read-only viewer: you can view everything, but only an operations admin can cancel a pending request">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
       Read-only
@@ -105,6 +105,9 @@ export function ThemeToggle({ className = 'h-9 w-9 rounded-full border border-(-
     document.documentElement.dataset.theme = next
     setTimeout(() => document.documentElement.classList.remove('theme-switching'), 400)
     try { localStorage.setItem('opsboard-theme', next) } catch { /* private mode */ }
+    // Cookie mirror: the root layout renders data-theme from it server-side,
+    // so reloads paint in the saved theme with no flash in dev or prod.
+    document.cookie = `opsboard-theme=${next}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`
     dispatchEvent(new Event('opsboard-theme'))
   }
   return (
@@ -131,25 +134,21 @@ export function relativeTime(iso: string, now: number) {
   return `${Math.round(h / 24)}d ago`
 }
 export function CountUp({ value, decimals = 0 }: { value: number | undefined; decimals?: number }) {
-  const [display, setDisplay] = useState(value ?? 0)
-  const [breathe, setBreathe] = useState(0)
-  const prev = useRef(value ?? 0)
+  const [display, setDisplay] = useState(0)
+  const first = useRef(true)
   useEffect(() => {
     if (value === undefined) return
-    const from = prev.current, to = value
-    if (from === to) return
-    setBreathe((b) => b + 1)
-    if (prefersReducedMotion()) { prev.current = to; const id = requestAnimationFrame(() => setDisplay(to)); return () => cancelAnimationFrame(id) }
-    const start = performance.now(), dur = 700
+    if (!first.current || prefersReducedMotion()) { first.current = false; setDisplay(value); return }
+    first.current = false
+    const start = performance.now(), dur = 280
     let raf = 0
     const tick = (t: number) => {
       const k = Math.min(1, (t - start) / dur)
-      const eased = 1 - Math.pow(1 - k, 3)
-      setDisplay(from + (to - from) * eased)
-      if (k < 1) raf = requestAnimationFrame(tick); else prev.current = to
+      setDisplay(value * (1 - Math.pow(1 - k, 3)))
+      if (k < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [value])
-  return <span key={breathe} className={`breathing ${breathe ? 'number-breathe' : ''}`}>{value === undefined ? '…' : display.toFixed(decimals)}</span>
+  return <span className="breathing">{value === undefined ? '…' : display.toFixed(decimals)}</span>
 }

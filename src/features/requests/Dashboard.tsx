@@ -68,7 +68,7 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') endTour() }
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey)
   })
-  const island = latestEvent && latestEvent.id !== dismissedEvent ? latestEvent.text : null
+  const island = latestEvent && latestEvent.id !== dismissedEvent && (latestEvent.kind === 'anomaly' || latestEvent.kind === 'stale') ? latestEvent.text : null
   useEffect(() => {
     if (!latestEvent) return
     const t = setTimeout(() => setDismissedEvent(latestEvent.id), 3600)
@@ -90,11 +90,9 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
       const prev = prevStatus.current.get(r.id)
       if (prev && prev !== r.status) {
         setFlash((f) => ({ ...f, [r.id]: Date.now() }))
-        pushToast(`${r.id} is now ${r.status}`)
       }
       prevStatus.current.set(r.id, r.status)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardRows])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,17 +154,18 @@ export function Dashboard({ view = 'board' }: { view?: 'board' | 'table' }) {
               onSelectRequest={selectRequest}
               onHoverProvider={setHoverProvider} now={now}
               requests={boardRows}
+              globalCounts={counts.data ? { available: counts.data.data.availableProviders, busy: counts.data.data.busyProviders, pending: counts.data.data.pending } : undefined}
               detailsOpen={!!(selected || liveProvider) && detailsOpen}
  />
             <button type="button" onClick={() => setPresenting(v=>!v)} aria-label={presenting?'Exit presentation mode':'Presentation mode: map full width'}
-              className="capsule absolute right-4 bottom-[152px] z-[600] hidden h-11 w-11 md:flex items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+              className="capsule absolute right-4 bottom-[152px] z-[600] hidden h-11 w-11 md:flex items-center justify-center rounded-full transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
               {presenting ? <PanelLeftOpen size={16} aria-hidden /> : <PanelLeftClose size={16} aria-hidden />}
             </button>
             {providers.isPending && <p role="status" className="capsule absolute top-4 left-4 z-[600] rounded-full px-4 py-1.5 text-xs font-medium text-(--float-muted)">Loading providers…</p>}
-            <div aria-live="polite" className={`capsule pointer-events-none absolute top-3 left-1/2 z-[600] flex -translate-x-1/2 md:top-4 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.64,1)] motion-reduce:transition-none ${
-              island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-[11px] opacity-90'}`}>
+            <div aria-live="polite" className={`capsule pointer-events-none absolute top-3 left-1/2 z-[600] flex -translate-x-1/2 md:top-4 items-center gap-2 rounded-full font-semibold whitespace-nowrap transition-opacity duration-200 motion-reduce:transition-none ${
+              island ? 'max-w-[86%] px-5 py-3 text-[13px] opacity-100' : 'max-w-[120px] px-4 py-2 text-xs opacity-90'}`}>
               <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden />
-              <span key={island ?? 'live'} className="number-breathe truncate tabular-nums">{island ?? 'Live'}</span>
+              <span className="truncate tabular-nums">{island ?? ''}</span>
             </div>
           </div>
           <DetailsPanel selected={selected} liveProvider={liveProvider}

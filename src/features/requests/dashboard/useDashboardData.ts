@@ -1,5 +1,5 @@
 'use client'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { mergeList } from '@/features/live/merge'
 import { api } from '@/lib/api'
@@ -22,6 +22,30 @@ function shareList(old: unknown, next: unknown) {
   return { ...n, data }
 }
 
+/** One immediate source of truth: write a mutation response into every
+ *  list/detail/summary cache synchronously, so list and details can never
+ *  disagree; the success toast fires only after this update. */
+export function applyEntityToCaches(client: QueryClient, entity: ServiceRequest, fromStatus: RequestStatus, statusFilter: string) {
+  const patchList = (old: List | undefined) => {
+    if (!old) return old
+    if (!old.data.some((r) => r.id === entity.id)) return old
+    if (statusFilter && entity.status !== statusFilter)
+      return { ...old, data: old.data.filter((r) => r.id !== entity.id),
+        meta: { ...old.meta, total: Math.max(0, old.meta.total - 1) } }
+    return { ...old, data: old.data.map((r) => (r.id === entity.id ? entity : r)) }
+  }
+  client.setQueriesData<List>({ queryKey: ['requests', 'board'] }, patchList)
+  client.setQueriesData<List>({ queryKey: ['requests', 'list'] }, patchList)
+  client.setQueryData(['requests', 'one', entity.id], { data: entity })
+  client.setQueryData(['requests', 'detail', entity.id], { data: entity })
+  if (fromStatus !== entity.status)
+    client.setQueriesData<{ data: Record<string, number> }>({ queryKey: ['requests', 'summary'] }, (old) =>
+      old && { data: { ...old.data,
+        [fromStatus]: Math.max(0, (old.data[fromStatus] ?? 0) - 1),
+        [entity.status]: (old.data[entity.status] ?? 0) + 1 } })
+  try { sessionStorage.setItem('ops-selected', JSON.stringify(entity)) } catch {}
+}
+
 export function useDashboardData({ view, page, query, statusFilter, sorting, listParams, selectedId, setSelectedId, pushToast, dialog, selectedProvider }: Args) {
   const client = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
@@ -31,7 +55,7 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
   if (pinnedKey !== snapshotKey) { setPinnedKey(snapshotKey); setSnapshotTick(null) }
   const counts = useQuery({
     queryKey: ['requests', 'summary', view === 'table' ? snapshotTick : null],
-    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number; deliveriesToday: number; avgWaitingMinutes: number; slaCompliancePct: number } }>(
+    queryFn: () => api<{ data: Record<RequestStatus, number> & { slaBreaches: number; deliveriesToday: number; avgWaitingMinutes: number; slaCompliancePct: number; availableProviders: number; busyProviders: number } }>(
       `/api/requests/summary${view === 'table' && snapshotTick !== null ? `?snapshotTick=${snapshotTick}` : ''}`),
   })
   const boardParams = new URLSearchParams({ pageSize: '30', sort: statusFilter === 'pending' ? 'priority' : 'createdAt', order: 'desc' })
@@ -109,15 +133,26 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
 
   // No auto-select: opens on overview; details only after a user click.
 
+
+  const applyEntity = (entity: ServiceRequest, fromStatus: RequestStatus) =>
+    applyEntityToCaches(client, entity, fromStatus, statusFilter)
+  const settle = () => {
+    void client.invalidateQueries({ queryKey: ['requests'] })
+    void client.invalidateQueries({ queryKey: ['providers'] })
+    void client.invalidateQueries({ queryKey: ['audit'] })
+    void client.invalidateQueries({ queryKey: ['track'] })
+  }
+
   const cancel = useMutation({
     mutationFn: async (id: string) => {
       const res = await api<{ data: ServiceRequest }>(`/api/requests/${id}/cancel`, { method: 'POST' })
       if (res.data.status !== 'cancelled') throw new Error(`${id} was not cancelled — it is ${res.data.status} now.`)
       return res
     },
-    onSuccess: (_d, id) => { pushToast(`${id} cancelled`); dispatchEvent(new CustomEvent('ops-manual-action', { detail: `${id} cancelled` })) },
-    onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }); dialog.current?.close() },
+    onSuccess: (res, id) => { applyEntity(res.data, 'pending'); dialog.current?.close()
+      pushToast(`${id} cancelled`); dispatchEvent(new CustomEvent('ops-manual-action', { detail: `${id} cancelled` })) },
+    onError: () => { dialog.current?.close() }, // inline alert in DetailsPanel is the one error surface
+    onSettled: settle,
   })
 
   const assign = useMutation({
@@ -127,9 +162,10 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
         throw new Error(`${id} was not assigned — it is still ${res.data.status}. No courier was free; auto-dispatch assigns it when one finishes.`)
       return res
     },
-    onSuccess: (res) => { const t = res.data.batchStop === 2 ? `${res.data.id} assigned to ${res.data.provider?.name} as stop 2 (busy courier, after current trip)` : `${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
-    onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },
+    onSuccess: (res) => { applyEntity(res.data, 'pending')
+      const t = res.data.batchStop === 2 ? `${res.data.id} assigned to ${res.data.provider?.name} as stop 2 (busy courier, after current trip)` : `${res.data.id} assigned to ${res.data.provider?.name ?? 'nearest provider'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
+    onError: () => {}, // inline alert in DetailsPanel
+    onSettled: settle,
   })
 
   const reassign = useMutation({
@@ -139,9 +175,10 @@ export function useDashboardData({ view, page, query, statusFilter, sorting, lis
         throw new Error(`${id} was not transferred — it is ${res.data.status} now.`)
       return res
     },
-    onSuccess: (res) => { const t = `${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
-    onError: (e) => pushToast(e.message, false),
-    onSettled: async () => { await client.invalidateQueries({ queryKey: ['requests'] }); await client.invalidateQueries({ queryKey: ['providers'] }); await client.invalidateQueries({ queryKey: ['audit'] }); await client.invalidateQueries({ queryKey: ['track'] }) },
+    onSuccess: (res) => { applyEntity(res.data, 'accepted')
+      const t = `${res.data.id} transferred to ${res.data.provider?.name ?? 'replacement courier'}`; pushToast(t); dispatchEvent(new CustomEvent('ops-manual-action', { detail: t })) },
+    onError: () => {}, // inline alert in DetailsPanel
+    onSettled: settle,
   })
 
   const exportCsv = async () => {

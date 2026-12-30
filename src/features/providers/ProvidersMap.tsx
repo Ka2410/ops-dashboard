@@ -24,13 +24,27 @@ export function ProvidersMap() {
       data: mergeList((old as { data: Provider[] } | undefined)?.data, (next as { data: Provider[] }).data),
     }),
   })
+  const summary = useQuery({
+    queryKey: ['requests', 'summary', null],
+    queryFn: () => api<{ data: { pending: number; availableProviders: number; busyProviders: number } }>('/api/requests/summary'),
+  })
   const requests = useQuery({
     queryKey: ['requests', 'providers-page'],
     queryFn: () => api<{ data: ServiceRequest[] }>('/api/requests?pageSize=50&sort=createdAt&order=desc'),
   })
-  if (q.isPending) return <p role="status" className="p-5 text-sm text-(--muted)">Loading providers…</p>
+  if (q.isPending) return (
+    <div role="status" aria-label="Loading providers" className="flex flex-col gap-3 p-5">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="rounded-[20px] border border-(--border) bg-(--card) p-4">
+          <div className="skeleton h-4 w-32 rounded-full" />
+          <div className="skeleton mt-3 h-3.5 w-full rounded-full" />
+          <div className="skeleton mt-3 h-3.5 w-2/3 rounded-full" />
+        </div>
+      ))}
+    </div>
+  )
   if (!q.data) return (
-    <p role="alert" className="p-6 text-sm">Could not load providers.{' '}
+    <p role="alert" className="p-6 text-sm">Providers could not be loaded — the connection or session may have dropped. Your place is kept; retry to reload the list.{' '}
       <button className="font-semibold text-(--accent) hover:underline" onClick={() => q.refetch()}>Retry</button></p>
   )
   if (!q.data.data.length) return <p className="p-6 text-sm">No providers.</p>
@@ -45,6 +59,7 @@ export function ProvidersMap() {
     <div className="relative flex h-[calc(100dvh-var(--safe-t)-60px-var(--tabbar-h)-var(--safe-b))] flex-col overflow-hidden md:h-dvh md:gap-3 md:overflow-hidden md:p-3 lg:h-dvh lg:min-h-[640px] lg:flex-row lg:gap-4 lg:p-4 lg:pl-1">
       <div className="fade-in relative order-1 min-h-0 flex-1 md:order-2 md:min-h-0 lg:order-1">
         <RealMap providers={providers} selected={null} selectedProvider={liveSelected}
+          globalCounts={summary.data ? { available: summary.data.data.availableProviders, busy: summary.data.data.busyProviders, pending: summary.data.data.pending } : undefined}
           onSelectProvider={setSelected} now={now}
           requests={requests.data?.data ?? []}
           detailsOpen={!!liveSelected}
@@ -56,12 +71,12 @@ export function ProvidersMap() {
             <h1 className="text-[22px] leading-7 font-extrabold tracking-[-0.02em] md:text-[28px] md:leading-8">Providers</h1>
             {me.data?.data.role === 'viewer' && <ReadOnlyPill />}
           </div>
-          <p className="mt-1 text-xs text-(--muted)">{providers.length} providers · live positions in Cairo</p>
+          <p className="mt-1 text-xs text-(--muted)">{search ? `${providers.length} of ${q.data.data.length} providers match search` : `${providers.length} provider${providers.length === 1 ? '' : 's'} · live positions in Cairo`}</p>
           <div className="mt-3 flex w-full items-center gap-2">
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Search providers</span>
               <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Search providers"
-                className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent)/50 focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/20" />
+                className="h-11 w-full rounded-full border border-transparent bg-(--chip) px-4 text-sm outline-none placeholder:text-(--muted) focus:border-(--accent) focus:bg-(--card) focus:ring-2 focus:ring-(--accent)/45" />
             </label>
             <a href="/api/reports" download aria-label="Export performance report (CSV)" title="Export performance report (CSV)"
               className="flex min-h-11 shrink-0 items-center justify-center rounded-full bg-(--chip) px-4 text-xs font-bold whitespace-nowrap hover:opacity-80">Export CSV</a>
@@ -69,7 +84,7 @@ export function ProvidersMap() {
         </div>
         {liveSelected && (
           <div className="mx-4 mb-3 flex shrink-0 items-center gap-3 rounded-[20px] bg-(--accent)/10 px-4 py-2.5">
-            <span className="min-w-0 flex-1 truncate text-sm font-bold">{liveSelected.name}<span className="block truncate text-[11px] font-medium text-(--muted)">{liveSelected.phase} · updated {relativeTime(liveSelected.lastLocationAt, now)}</span></span>
+            <span className="min-w-0 flex-1 truncate text-sm font-bold">{liveSelected.name}<span className="block truncate text-xs font-medium text-(--muted)">{liveSelected.phase} · updated {relativeTime(liveSelected.lastLocationAt, now)}</span></span>
             <button type="button" onClick={() => { setSelected(null); setDeepLinkCleared(true) }} aria-label="Clear selected provider" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--card) font-bold md:h-8 md:w-8">×</button>
           </div>
         )}
@@ -98,12 +113,12 @@ export function ProvidersMap() {
                   <ProviderBadge status={p.status} stale={stale(p)} phase={p.phase} />
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[rgba(185,233,134,.45)] px-2 py-0.5 text-[11px] font-bold text-[#3f6212]">
+                  <span className="rounded-full tone-completed px-2 py-0.5 text-xs font-bold">
 {p.deliveriesToday ?? 0} deliveries today · ★ {(p.rating ?? 4.8).toFixed(1)}
                   </span>
                   {job
-                    ? <span className="rounded-full bg-[rgba(125,184,255,.30)] px-2 py-0.5 text-[11px] font-bold text-[#1d4fd0]">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>
-                    : <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[11px] font-bold text-(--muted)">No shipment</span>}
+                    ? <span className="rounded-full tone-accepted px-2 py-0.5 text-xs font-bold">{p.phase === 'to-pickup' ? `To ${job.id} pickup` : `Delivering ${job.id}`}</span>
+                    : <span className="rounded-full bg-(--chip) px-2 py-0.5 text-xs font-bold text-(--muted)">No shipment</span>}
                 </span>
                 <span className="mt-2 block text-xs text-(--muted)">
                   Updated {relativeTime(p.lastLocationAt, now)}{stale(p) && ' · stale location'} · click to fly to courier

@@ -1,6 +1,6 @@
 'use client'
 import { useQueryClient } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { LiveEvent, Provider, ServiceRequest } from '@/shared/types'
 import { createDeduper, pickNewer } from './merge'
 import { confirmSessionExpiredOnce } from '@/lib/session-guard'
@@ -16,10 +16,49 @@ type Notifications = { items: AppNotification[]; unread: number; latest: AppNoti
 const NotificationsContext = createContext<Notifications>({ items: [], unread: 0, latest: null, markAllRead: () => {} })
 export const useNotifications = () => useContext(NotificationsContext)
 
+const EMPTY: AppNotification[] = []
+let storedCache: { raw: string | null; items: AppNotification[] } = { raw: null, items: EMPTY }
+function storedSnapshot(): AppNotification[] {
+  try {
+    const raw = localStorage.getItem('ops-notifications')
+    if (raw !== storedCache.raw) {
+      const parsed = raw ? JSON.parse(raw) : []
+      storedCache = { raw, items: Array.isArray(parsed) ? parsed.slice(0, 30) : EMPTY }
+    }
+  } catch { return EMPTY }
+  return storedCache.items
+}
+const emptySnapshot = () => EMPTY
+const subscribeStored = (cb: () => void) => {
+  addEventListener('storage', cb)
+  return () => removeEventListener('storage', cb)
+}
+
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
   const [state, setState] = useState<State>('connecting')
-  const [items, setItems] = useState<AppNotification[]>([])
+  // Presentation persistence only: the bell survives reloads instead of
+  // resetting its unread count to zero. No domain state lives here.
+  // Stored notifications are an external store: useSyncExternalStore gives
+  // the server snapshot (empty) for hydration, then the localStorage value
+  // right after — reading localStorage in a state initializer made the
+  // unread badge differ from SSR and React threw a hydration mismatch
+  // (the dev overlay's second issue).
+  const stored = useSyncExternalStore(subscribeStored, storedSnapshot, emptySnapshot)
+  const [liveItems, setLiveItems] = useState<AppNotification[]>([])
+  const [readIds, setReadIds] = useState<ReadonlySet<string>>(new Set())
+  const items = [...liveItems,
+    ...stored.filter((n) => !liveItems.some((o) => o.id === n.id))
+      .map((n) => (readIds.has(n.id) ? { ...n, read: true } : n))].slice(0, 30)
+  const persistArmed = useRef(false)
+  useEffect(() => {
+    // Skip the mount run: that render still carries the empty server
+    // snapshot, so persisting it would wipe the stored notifications
+    // before useSyncExternalStore swaps in the localStorage value.
+    if (!persistArmed.current) { persistArmed.current = true; return }
+    try { localStorage.setItem('ops-notifications', JSON.stringify(items.slice(0, 30))) } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveItems, readIds])
   const prevStatus = useRef(new Map<string, string>())
   const prevPickedUp = useRef(new Map<string, string | null>())
   const staleNotified = useRef(new Set<string>())
@@ -31,9 +70,12 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     if (kind === 'anomaly' && Date.now() - last < 60_000) return
     recentText.current.set(text, Date.now())
     const n: AppNotification = { id: crypto.randomUUID(), kind, text, at: Date.now(), read: false }
-    setItems((old) => [n, ...old].slice(0, 30))
+    setLiveItems((old) => [n, ...old].slice(0, 30))
   }, [])
-  const markAllRead = useCallback(() => setItems((old) => old.map((n) => ({ ...n, read: true }))), [])
+  const markAllRead = useCallback(() => {
+    setLiveItems((old) => old.map((n) => ({ ...n, read: true })))
+    setReadIds(new Set(storedSnapshot().map((n) => n.id)))
+  }, [])
 
   useEffect(() => {
     let source: EventSource | undefined

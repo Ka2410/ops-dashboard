@@ -6,7 +6,7 @@ import { ReadOnlyPill, StatusBadge } from '@/features/ui/shared'
 
 it('renders a status badge with its label', () => {
   render(<StatusBadge status="pending" />)
-  expect(screen.getByText('pending')).toBeInTheDocument()
+  expect(screen.getByText('Pending')).toBeInTheDocument()
 })
 it('renders the read-only indicator for viewers', () => {
   render(<ReadOnlyPill />)

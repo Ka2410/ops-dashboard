@@ -23,11 +23,17 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
     <main className="warm-panel flex min-h-dvh items-start justify-center px-4 sm:items-center" style={{paddingTop:'calc(var(--safe-t) + 20px)',paddingBottom:'calc(var(--safe-b) + 20px)'}}>
       <section className="glass w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float) min-[400px]:p-6" aria-label="Shipment tracking">
         <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-(--chip) px-3.5 text-[13px] font-bold text-(--text) active:scale-[.98]"><ArrowLeft size={16} aria-hidden /> Back to board</Link>
-        <p className="mt-3 flex items-center gap-2 text-xs font-bold tracking-widest text-(--muted) uppercase"><Package size={15} aria-hidden /> {d?.company ?? 'OpsBoard Logistics'}</p>
+        <p className="mt-3 flex items-center gap-2 text-xs font-bold text-(--muted)"><Package size={15} aria-hidden /> {d?.company ?? 'OpsBoard Logistics'}</p>
         <h1 className="mt-1 text-[24px] leading-7 font-extrabold break-words min-[400px]:text-[28px] min-[400px]:leading-8 tracking-[-0.02em]">Track {id}</h1>
-        {q.isPending && <p role="status" className="mt-4 text-sm text-(--muted)">Loading…</p>}
+        {q.isPending && (
+          <div role="status" aria-label="Loading tracking" className="mt-4 flex flex-col gap-3">
+            <div className="skeleton h-6 w-36 rounded-full" />
+            <div className="skeleton h-4 w-full rounded-full" />
+            <div className="skeleton h-4 w-2/3 rounded-full" />
+          </div>
+        )}
         {q.isError && (
-          <p role="alert" className="mt-4 text-sm text-red-600">
+          <p role="alert" className="mt-4 text-sm text-(--danger-text)">
             {q.error instanceof ApiError && q.error.status === 404
               ? 'We could not find this shipment. Check the link and try again.'
               : <>Tracking is temporarily unavailable.{' '}
@@ -36,11 +42,11 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
         )}
         {d && <>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-extrabold capitalize ${d.status==='completed'?'bg-emerald-500/15 text-emerald-700':d.status==='cancelled'?'bg-red-500/12 text-red-600':d.status==='accepted'?'bg-(--accent)/12 text-(--accent)':'bg-amber-500/15 text-amber-700'}`}>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-extrabold capitalize ${d.status==='completed'?'tone-completed':d.status==='cancelled'?'tone-cancelled':d.status==='accepted'?'tone-accepted':'tone-pending'}`}>
               <span className="h-2 w-2 rounded-full bg-current" aria-hidden />{d.stage ?? d.status}</span>
             {d.provider && <span className="rounded-full bg-(--chip) px-3 py-1.5 text-[13px] font-bold">{d.provider.name}</span>}
           </div>
-          {d.etaLow && d.status === 'accepted' && <p className="mt-1 text-sm text-(--muted)">Estimated arrival in {d.etaLow}–{d.etaHigh} min</p>}
+          {d.etaLow && d.status === 'accepted' && <p className="mt-1 text-sm text-(--muted)">Estimated arrival at your destination in {d.etaLow}–{d.etaHigh} min, updated from the courier live position.</p>}
           <ol className="mt-5 flex flex-col gap-1 text-sm">
             {[['Request created', d.createdAt], ['Courier assigned', d.acceptedAt], ['Picked up — in transit', d.pickedUpAt], d.status === 'cancelled' ? ['Cancelled', d.cancelledAt] : ['Delivered', d.completedAt]].map(([label, at], i, arr) => (
               <li key={label as string} className="relative flex min-h-12 items-center gap-3 pb-1">

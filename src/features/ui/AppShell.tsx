@@ -8,6 +8,7 @@ import { ThemeToggle } from './shared'
 import { LogoMark, UserAvatar } from './Logo'
 import type { Role } from '@/shared/types'
 import { Copilot } from '@/features/copilot/Copilot'
+import { performSignOut } from '@/features/auth/SignOut'
 
 const NAV = [
   { href: '/', label: 'Board', match: (p: string) => p === '/',
@@ -21,7 +22,7 @@ const NAV = [
 ]
 
 const itemCls = (active: boolean) =>
-  `group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full min-[400px]:h-11 min-[400px]:w-11 transition duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent) ${
+  `group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full min-[400px]:h-11 min-[400px]:w-11 transition duration-300 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent) ${
     active
       ? 'nav-active bg-sky-300 text-sky-800 shadow-[inset_0_1px_0_rgba(255,255,255,.8),0_6px_16px_rgba(56,150,255,.35)]'
       : 'text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text)'
@@ -61,6 +62,9 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
     if (!bellOpen && !userOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBellOpen(false); setUserOpen(false) } }
     const onClick = (e: MouseEvent) => {
+      // Mobile sheets live outside bellRef/userRef: closing on mousedown
+      // unmounted the sheet (and its Sign out button) before click fired.
+      if ((e.target as HTMLElement).closest('[data-shell-dialog]')) return
       if (!bellRef.current?.contains(e.target as Node)) setBellOpen(false)
       if (!userRef.current?.contains(e.target as Node)) setUserOpen(false)
     }
@@ -72,10 +76,13 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
     .replace(/\b\w/g, (c) => c.toUpperCase())
   const roleLabel = user.role === 'admin' ? 'Operations Admin' : 'Read-only Viewer'
 
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   const signOut = async () => {
-    const res = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null)
-    if (res?.ok) location.assign('/login')
-    else window.alert('Sign out failed. Try again.')
+    if (signingOut) return
+    setSigningOut(true); setSignOutError('')
+    const error = await performSignOut()
+    if (error) { setSignOutError(error); setSigningOut(false) }
   }
 
   const cluster = 'capsule pointer-events-auto flex items-center gap-1 rounded-[28px] p-1.5 min-[400px]:p-2 md:flex-col'
@@ -87,7 +94,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
         {/* Logo engraved directly on the background — no capsule, no button border */}
         <div className="pop-in pointer-events-auto hidden md:flex md:justify-center">
           <Link href="/" aria-label="OpsBoard home" title="OpsBoard"
-            className="engraved group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-(--text) transition duration-300 hover:scale-[1.06] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+            className="engraved group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-(--text) transition duration-300 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
             <LogoMark size={40} engraved />
             <Tip label="OpsBoard" />
           </Link>
@@ -115,7 +122,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
               className={itemCls(bellOpen)}>
               <Bell size={20} aria-hidden />
               {unread > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-(--float-solid)" aria-hidden>{unread}</span>
+                <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white ring-2 ring-(--float-solid)" aria-hidden>{unread}</span>
               )}
               <Tip label="Notifications" />
             </button>
@@ -133,7 +140,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
                       <li key={n.id} className="flex items-start gap-2 rounded-[20px] px-2 py-2 text-sm hover:bg-(--chip)/70">
                         <span aria-hidden className="mt-2 h-2 w-2 shrink-0 rounded-full" style={{ background: { new: '#f5b301', completed: '#22a06b', cancelled: '#e5484d', assigned: '#2f6bff', 'picked-up': '#7c5cff', stale: '#9aa0aa', recovered: '#22a06b', anomaly: '#e5484d' }[n.kind] }} />
                         <span className="min-w-0 flex-1 font-medium">{n.text}
-                          <span className="block text-[11px] font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                          <span className="block text-xs font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                         </span>
                       </li>
                     ))}
@@ -143,9 +150,9 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             )}
           </div>
           <button type="button" onClick={() => setCopilotOpen((v) => !v)} aria-expanded={copilotOpen}
-            aria-label="AI Ops Copilot" title="AI Ops Copilot" className={itemCls(copilotOpen)}>
+            aria-label="Ops Copilot" title="Ops Copilot" className={itemCls(copilotOpen)}>
             <Sparkles size={20} aria-hidden />
-            <Tip label="AI Ops Copilot" />
+            <Tip label="Ops Copilot" />
           </button>
           <span className="group relative hidden h-11 w-11 shrink-0 items-center justify-center md:flex" role="status"
             aria-label={`Live connection ${live}`} title={`Live: ${live}`}>
@@ -159,7 +166,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             <ThemeToggle className="h-10 w-10 rounded-full text-(--float-muted) hover:bg-(--float-chip) hover:text-(--float-text) min-[400px]:h-11 min-[400px]:w-11" />
             <Tip label="Theme" />
           </span>
-          <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={`${itemCls(false)} hidden md:flex`}>
+          <button type="button" onClick={signOut} disabled={signingOut} aria-label="Sign out" title="Sign out" className={`${itemCls(false)} hidden md:flex`}>
             <LogOut size={20} aria-hidden />
             <Tip label="Sign out" />
           </button>
@@ -169,7 +176,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
         <div ref={userRef} className="pop-in pointer-events-auto relative flex justify-center" style={{ animationDelay: '180ms' }}>
           <button type="button" onClick={() => setUserOpen((v) => !v)} aria-expanded={userOpen}
             aria-label={`Account: ${displayName}, ${roleLabel}`} title={`${displayName} — ${roleLabel}`}
-            className="group relative shrink-0 rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+            className="group relative shrink-0 rounded-full transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
             <UserAvatar role={user.role} size={42} className="min-[400px]:h-[46px] min-[400px]:w-[46px]" />
             <span aria-hidden
               className={`absolute -right-1 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white ring-2 ring-(--float-solid) ${
@@ -182,6 +189,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
             <div role="dialog" aria-label="Account" className="glass pop-in absolute right-0 bottom-full z-50 mb-3 w-[min(84vw,260px)] rounded-[28px] p-4 text-(--text) shadow-(--shadow-float) md:top-auto md:bottom-0 md:left-full md:mb-0 md:ml-4">
               <p className="text-sm font-bold">{displayName}</p>
               <p className="text-xs text-(--muted)">{roleLabel} · {user.email}</p>
+              {signOutError && <p role="alert" className="mt-2 text-sm font-medium text-(--danger-text)">{signOutError}</p>}
               {/* Theme + sign-out live once in the rail capsule — not repeated here. */}
             </div>
           )}
@@ -198,7 +206,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
       {/* Mobile: top app bar (logo · live · bell · avatar) */}
       <header className="glass-panel fixed inset-x-0 top-0 z-[620] flex items-center gap-1 px-3 min-[400px]:gap-2 min-[400px]:px-4 md:hidden" style={{paddingTop:'calc(var(--safe-t) + 8px)',paddingBottom:8}}>
         <Link href="/" aria-label="OpsBoard home" className="flex min-h-11 items-center gap-2 font-extrabold tracking-tight"><LogoMark size={32} engraved /><span className="hidden min-[400px]:inline">OpsBoard</span></Link>
-        <span className="ml-auto flex items-center gap-1.5 rounded-full bg-(--chip) px-3 py-1.5 text-[11px] font-bold" role="status" aria-label={`Live connection ${live}`}>
+        <span className="ml-auto flex items-center gap-1.5 rounded-full bg-(--chip) px-3 py-1.5 text-xs font-bold" role="status" aria-label={`Live connection ${live}`}>
           <span className="live-dot h-2 w-2 rounded-full" style={{background:liveColor}} aria-hidden />{live==='live'?'Live':live}
         </span>
         <ThemeToggle className="h-11 w-11 shrink-0 rounded-full text-(--muted) hover:bg-(--chip) hover:text-(--text)" />
@@ -206,7 +214,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
           onClick={()=>{setBellOpen(v=>!v); if(!bellOpen) markAllRead()}}
           className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Bell size={20} aria-hidden />
-          {unread>0 && <span className="absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white" aria-hidden>{unread}</span>}
+          {unread>0 && <span className="absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white" aria-hidden>{unread}</span>}
         </button>
         <button type="button" onClick={()=>setUserOpen(v=>!v)} aria-expanded={userOpen} aria-label={`Account: ${displayName}, ${roleLabel}`}
           className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-(--accent)">
@@ -215,7 +223,7 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
       </header>
       {bellOpen && (<>
         <button type="button" aria-hidden tabIndex={-1} onClick={()=>setBellOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
-        <div role="dialog" aria-label="Notifications" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] max-h-[80dvh] overflow-y-auto rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
+        <div role="dialog" aria-label="Notifications" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] max-h-[80dvh] overflow-y-auto rounded-t-[28px] p-5 text-(--text) md:hidden" data-shell-dialog style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
           <div className="sheet-handle mb-3" aria-hidden />
           <div className="flex items-center justify-between gap-3 pr-1"><h2 className="min-w-0 text-[18px] font-extrabold">Notifications</h2>
           <button type="button" aria-label="Close notifications" onClick={()=>setBellOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-(--chip)"><X size={18}/></button></div>
@@ -223,30 +231,31 @@ export function AppShell({ user, children }: { user: { email: string; role: Role
           <ul className="mt-2 flex flex-col pb-2">{notifications.map(n=>(
             <li key={n.id} className="flex items-start gap-3 border-b border-(--border) py-3 text-sm last:border-0">
               <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{background:{new:'#f5b301',completed:'#22a06b',cancelled:'#e5484d',assigned:'#2f6bff','picked-up':'#7c5cff',stale:'#9aa0aa',recovered:'#22a06b',anomaly:'#e5484d'}[n.kind]}} />
-              <span className="min-w-0 flex-1 font-medium">{n.text}<span className="block text-[11px] font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span></span>
+              <span className="min-w-0 flex-1 font-medium">{n.text}<span className="block text-xs font-normal text-(--muted)">{new Date(n.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span></span>
             </li>))}</ul>}
         </div></>)}
       {userOpen && (<>
         <button type="button" aria-hidden tabIndex={-1} onClick={()=>setUserOpen(false)} className="fixed inset-0 z-[655] bg-black/35 backdrop-blur-[2px] md:hidden" />
-        <div role="dialog" aria-label="Account" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] rounded-t-[28px] p-5 text-(--text) md:hidden" style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
+        <div role="dialog" aria-label="Account" className="glass sheet-in fixed inset-x-0 bottom-0 z-[660] rounded-t-[28px] p-5 text-(--text) md:hidden" data-shell-dialog style={{paddingBottom:'calc(var(--safe-b) + 20px)'}}>
           <div className="sheet-handle mb-4" aria-hidden />
           <p className="text-[18px] font-extrabold">{displayName}</p>
           <p className="text-sm text-(--muted)">{roleLabel} · {user.email}</p>
           {/* Theme lives once in the mobile header — not repeated here. Sign-out's only mobile home is this sheet. */}
-          <button type="button" onClick={signOut} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-(--secondary) text-sm font-semibold active:scale-[.98]"><LogOut size={16} aria-hidden /> Sign out</button>
+          <button type="button" onClick={signOut} disabled={signingOut} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-(--secondary) text-sm font-semibold active:scale-[.98] disabled:opacity-60"><LogOut size={16} aria-hidden /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
+          {signOutError && <p role="alert" className="mt-2 text-sm font-medium text-(--danger-text)">{signOutError}</p>}
         </div></>)}
       {/* Mobile: bottom tab bar */}
       <nav aria-label="Main" className="glass-panel fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-1 md:hidden" style={{paddingTop:4,paddingBottom:'calc(var(--safe-b) + 6px)'}}>
         {NAV.filter(i=>i.href!=='/audit'||user.role==='admin').map(item=>{
           const active=item.match(pathname)
           return <Link key={item.label} href={item.href} aria-current={active?'page':undefined}
-            className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10.5px] font-bold ${active?'text-(--accent)':'text-(--muted)'}`}>
+            className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-xs font-bold ${active?'text-(--accent)':'text-(--muted)'}`}>
             {item.icon}<span>{item.label==='All Requests'?'Requests':item.label==='Audit Log'?'Audit':item.label}</span>
             <span aria-hidden className={`h-1 w-1 rounded-full ${active?'bg-(--accent)':'bg-transparent'}`} />
           </Link>})}
-        <button type="button" onClick={()=>setCopilotOpen(v=>!v)} aria-expanded={copilotOpen} aria-label="AI Ops Copilot"
-          className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10.5px] font-bold ${copilotOpen?'text-(--accent)':'text-(--muted)'}`}>
-          <Sparkles size={20} aria-hidden /><span>AI</span>
+        <button type="button" onClick={()=>setCopilotOpen(v=>!v)} aria-expanded={copilotOpen} aria-label="Ops Copilot"
+          className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-xs font-bold ${copilotOpen?'text-(--accent)':'text-(--muted)'}`}>
+          <Sparkles size={20} aria-hidden /><span>Copilot</span>
           <span aria-hidden className={`h-1 w-1 rounded-full ${copilotOpen?'bg-(--accent)':'bg-transparent'}`} />
         </button>
       </nav>

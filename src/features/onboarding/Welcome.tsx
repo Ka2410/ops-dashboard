@@ -56,9 +56,9 @@ function RoleMorphDemo() {
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-bold tracking-tight">{viewer ? 'Read-only Viewer' : 'Operations Admin'}</span>
-          <span className="block text-[11px] text-(--muted)">{viewer ? 'Sees everything, changes nothing' : 'Runs the whole board'}</span>
+          <span className="block text-xs text-(--muted)">{viewer ? 'Sees everything, changes nothing' : 'Runs the whole board'}</span>
         </span>
-        <span className={`morph-fade ml-auto inline-flex items-center gap-1 rounded-full bg-[rgba(247,209,84,.45)] px-2 py-1 text-[11px] font-bold text-[#7a5b00] ${viewer ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'}`}>
+        <span className={`morph-fade ml-auto inline-flex items-center gap-1 rounded-full tone-pending px-2 py-1 text-xs font-bold ${viewer ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'}`}>
           <Eye size={12} aria-hidden /> Read-only
         </span>
       </div>
@@ -100,7 +100,7 @@ export function Welcome() {
         <span className="engraved"><LogoLockup size={38} engraved /></span>
         <span className="ml-auto flex items-center gap-2">
           <ThemeToggle className="h-11 w-11 rounded-full border border-(--border) bg-(--card) text-(--muted) hover:text-(--text)" />
-          <button type="button" onClick={finish} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--card) px-4 py-2 text-sm font-semibold shadow-(--shadow-card) transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          <button type="button" onClick={finish} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-(--card) px-4 py-2 text-sm font-semibold shadow-(--shadow-card) transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
             Skip intro <X size={14} aria-hidden />
           </button>
         </span>
@@ -108,7 +108,7 @@ export function Welcome() {
 
       <section className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-4 py-4 sm:gap-8 sm:py-10 lg:grid-cols-2 lg:content-center lg:items-center" aria-label="Welcome tour">
         <div key={step} className="slide-copy order-2 lg:order-1" aria-live="polite">
-          <p className="text-xs font-bold tracking-[.18em] text-(--accent) uppercase">Step {step + 1} of {SCREENS.length}</p>
+          <p className="text-xs font-bold tracking-[.18em] text-(--accent)">Step {step + 1} of {SCREENS.length}</p>
           <h1 className="mt-2 text-[32px] leading-[1.08] min-[400px]:text-[34px] font-extrabold tracking-tight sm:mt-3 sm:text-5xl">{SCREENS[step].title}</h1>
           <p className="mt-3 max-w-md text-[15px] leading-relaxed text-(--muted) sm:mt-4 sm:text-base">{SCREENS[step].body}</p>
           <div className="route-progress mt-6 max-w-[240px] sm:mt-8" role="progressbar" aria-label="Intro progress" aria-valuemin={1} aria-valuemax={SCREENS.length} aria-valuenow={step + 1}>
@@ -138,8 +138,8 @@ export function Welcome() {
           </div>
           {(
             <div aria-hidden={step !== 0} className={`glass morph-fade absolute bottom-3 left-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full py-2 pr-4 pl-2 sm:bottom-5 sm:left-5 sm:pr-5 ${step === 0 ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-(--accent) text-white"><MapPin size={16} aria-hidden /></span>
-              <span className="text-sm font-semibold">Live in Cairo<span className="block text-[11px] font-medium text-(--muted)">Route drawing · courier moving · new request</span></span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-solid text-white"><MapPin size={16} aria-hidden /></span>
+              <span className="text-sm font-semibold">Live in Cairo<span className="block text-xs font-medium text-(--muted)">Route drawing · courier moving · new request</span></span>
             </div>
           )}
           <div aria-hidden={step !== 1} className={`morph-fade ${step === 1 ? 'opacity-100' : 'pointer-events-none opacity-0'}`}><AssignDemo /></div>

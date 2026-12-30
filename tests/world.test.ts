@@ -42,6 +42,39 @@ it('journal actions replay identically on any instance', () => {
   expect(a.requests.get(pending.id)?.status).toBe('cancelled')
 })
 
+it('frozen simulator: journal actions stamped with the real tick replay at tick 0', () => {
+  // Regression (2026-12-30): with SIMULATOR_AUTOSTART=false the world sits
+  // at tick 0 while manual actions carry the real wall-clock tick; replay
+  // dropped them as "future" and verifyMutation rejected every frozen-mode
+  // cancel/assign/create with 409 MUTATION_NOT_APPLIED.
+  const anchor = Date.UTC(2026, 11, 30, 6)
+  const prev = process.env.SIMULATOR_AUTOSTART
+  process.env.SIMULATOR_AUTOSTART = 'false'
+  try {
+    const seed = buildWorld(anchor, 3452, [], applyJournalAction)
+    const pendings = [...seed.requests.values()].filter((r) => r.status === 'pending')
+    expect(pendings.length).toBeGreaterThanOrEqual(2)
+    const journal: JournalAction[] = [
+      { tick: 3452, type: 'cancel', id: pendings[0].id, actor: 'admin@example.com', anchorMs: anchor },
+      { tick: 3453, type: 'assign', id: pendings[1].id, actor: 'admin@example.com', anchorMs: anchor },
+      { tick: 3454, type: 'create', id: 'REQ-M3454-9001', actor: 'admin@example.com', anchorMs: anchor,
+        body: { customerName: 'Frozen Probe', pickup: { lat: 30.05, lng: 31.25 },
+          destination: { lat: 30.06, lng: 31.26 }, forcedId: 'REQ-M3454-9001' } },
+    ]
+    const w = buildWorld(anchor, 3454, journal, applyJournalAction)
+    expect(w.requests.get(pendings[0].id)?.status).toBe('cancelled')
+    expect(w.requests.get(pendings[1].id)?.status).toBe('accepted')
+    expect(w.requests.get(pendings[1].id)?.provider).not.toBeNull()
+    expect(w.requests.get('REQ-M3454-9001')?.status).toBe('pending')
+    // Deterministic: rebuilding the same frozen world gives the same result.
+    const again = buildWorld(anchor, 3454, journal, applyJournalAction)
+    expect(snapshot(again)).toBe(snapshot(w))
+  } finally {
+    if (prev === undefined) delete process.env.SIMULATOR_AUTOSTART
+    else process.env.SIMULATOR_AUTOSTART = prev
+  }
+})
+
 it('worldClock anchors to a 6h window with 3s ticks', () => {
   const { anchorMs, tick } = worldClock(Date.UTC(2026, 11, 29, 12, 0, 9))
   expect(anchorMs).toBe(Date.UTC(2026, 11, 29, 12))

@@ -323,7 +323,7 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
   applyAction: (a: JournalAction) => void): Store {
   const frozen = process.env.SIMULATOR_AUTOSTART === 'false'
   const ticks = frozen ? 0 : targetTick
-  const cacheKey = `${anchorMs}:${JSON.stringify(journal)}`
+  const cacheKey = `${anchorMs}:${frozen ? 'frozen' : 'live'}:${JSON.stringify(journal)}`
   const hit = cache.get(cacheKey)
   const resume = hit && hit.anchorMs === anchorMs && hit.tick <= ticks ? hit : undefined
   if (resume && resume.tick === ticks) return structuredClone(resume.world)
@@ -335,12 +335,18 @@ export function buildWorld(anchorMs: number, targetTick: number, journal: Journa
     // Only this window's real manual actions, at or before the target
     // tick, once each. Future/foreign/audit entries generated duplicate
     // audit events for requests that do not exist in this world.
-    if (a.type === 'audit' || a.tick > ticks) continue
+    // Frozen mode: the world sits at tick 0 (the seed the operator saw and
+    // acted on) while manual actions carry the real wall-clock tick, so
+    // replay them at tick 0 in journal order instead of dropping them as
+    // "future" — dropping made verifyMutation reject every frozen-mode
+    // cancel/assign/create with MUTATION_NOT_APPLIED.
+    if (a.type === 'audit' || (!frozen && a.tick > ticks)) continue
     if (a.anchorMs !== undefined && a.anchorMs !== anchorMs) continue
     const key = `${a.tick}:${a.type}:${a.id ?? ''}:${JSON.stringify(a.body ?? '')}`
     if (seen.has(key)) continue
     seen.add(key)
-    byTick.set(a.tick, [...(byTick.get(a.tick) ?? []), a])
+    const atTick = frozen ? 0 : a.tick
+    byTick.set(atTick, [...(byTick.get(atTick) ?? []), a])
   }
   const prevSim = sim
   sim = resume ? structuredClone(resume.sim) : freshSim()

@@ -44,15 +44,15 @@ export function Overlays({ paletteOpen, setPaletteOpen, paletteQ, setPaletteQ, p
             {items.map((it,i)=>(
               <li key={it.kind+it.id}>
                 <button type="button" onMouseEnter={()=>setPaletteIdx(i)} onClick={()=>{it.run();setPaletteOpen(false)}}
-                  className={`flex min-h-12 w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left text-sm sm:min-h-0 transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
-                  <span className="rounded-full bg-(--chip) px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">{it.kind}</span>
+                  className={`flex min-h-12 w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left text-sm sm:min-h-11 transition ${i===paletteIdx?'bg-(--accent)/12':''}`}>
+                  <span className="rounded-full bg-(--chip) px-2 py-0.5 text-xs font-bold tracking-wide">{it.kind}</span>
                   <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
                   <span className="text-xs text-(--muted) capitalize">{it.sub}</span>
                 </button>
               </li>
             ))}
           </ul>
-          <p className="hidden border-t border-(--border) px-5 py-2 text-[11px] text-(--muted) sm:block">↑↓ navigate · Enter jump · Esc close</p>
+          <p className="hidden border-t border-(--border) px-5 py-2 text-xs text-(--muted) sm:block">↑↓ navigate · Enter jump · Esc close</p>
         </div>
       </div>) })()}
     {tourStep !== null && (() => {
@@ -66,14 +66,14 @@ export function Overlays({ paletteOpen, setPaletteOpen, paletteQ, setPaletteQ, p
       return (
       <div className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+var(--safe-b)+12px)] z-[750] flex justify-center px-3 sm:px-4 md:bottom-8" role="dialog" aria-label="Guided tour">
         <div className="glass pop-in w-full max-w-md rounded-[28px] p-5 shadow-(--shadow-float)">
-          <p className="text-[11px] font-bold tracking-[.16em] text-(--accent) uppercase">Tour {tourStep+1} / {steps.length}</p>
+          <p className="text-xs font-bold text-(--accent)">Step {tourStep+1} of {steps.length}</p>
           <h2 className="mt-1 text-[20px] leading-6 font-extrabold tracking-[-0.02em]">{step.title}</h2>
           <p className="mt-1 text-sm leading-relaxed text-(--muted)">{step.body}</p>
           <div className="mt-4 flex items-center gap-2">
-            <button type="button" onClick={endTour} className="min-h-11 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold md:min-h-9 transition hover:opacity-80 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
-            <span className="ml-auto flex gap-2" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full transition-all ${i===tourStep?'w-6 bg-(--accent)':'w-2 bg-(--border)'}`} />))}</span>
+            <button type="button" onClick={endTour} className="min-h-11 rounded-full bg-(--secondary) px-4 py-2 text-[13px] font-semibold md:min-h-11 transition hover:opacity-80 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">Skip tour</button>
+            <span className="ml-auto flex gap-2" aria-hidden>{steps.map((_,i)=>(<span key={i} className={`h-2 rounded-full ${i===tourStep?'w-6 bg-(--accent-solid)':'w-2 bg-(--border)'}`} />))}</span>
             <button type="button" onClick={()=> tourStep===steps.length-1 ? endTour() : setTourStep(tourStep+1)}
-              className="btn-primary min-h-11 rounded-full px-5 py-2 text-[13px] font-semibold md:min-h-9 text-white transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
+              className="btn-primary min-h-11 rounded-full px-5 py-2 text-[13px] font-semibold md:min-h-11 text-white transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)">
               {tourStep===steps.length-1 ? 'Done' : 'Next'}
             </button>
           </div>
@@ -90,7 +90,7 @@ export function Overlays({ paletteOpen, setPaletteOpen, paletteQ, setPaletteQ, p
       className="m-auto w-[min(92vw,380px)] rounded-[28px] bg-(--card) p-6 text-(--text) shadow-2xl">
       <div className="flex items-center justify-between">
         <h2 className="text-[20px] leading-6 font-extrabold tracking-[-0.02em]">Keyboard shortcuts</h2>
-        <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="flex h-11 w-11 items-center justify-center rounded-full text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent) md:h-9 md:w-9"><X size={16} /></button>
+        <button type="button" aria-label="Close shortcuts" onClick={() => helpDialog.current?.close()} className="flex h-11 w-11 items-center justify-center rounded-full text-(--muted) hover:bg-(--chip) focus-visible:outline-2 focus-visible:outline-(--accent) md:h-11 md:w-11"><X size={16} /></button>
       </div>
       <dl className="mt-4 flex flex-col gap-3 text-sm">
         {[['Ctrl / Cmd + K', 'Command palette: search requests + providers'], ['Esc', 'Exit presentation / close panels'], ['↑ / ↓', 'Move through the board'], ['Enter', 'Open highlighted request'], ['?', 'This shortcuts help']].map(([k, v]) => (

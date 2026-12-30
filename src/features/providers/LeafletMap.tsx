@@ -26,6 +26,9 @@ export type MapProps = {
   requests?: ServiceRequest[]
   /** Toggling this resizes/refits the map (details panel open/close). */
   detailsOpen?: boolean
+  /** Global totals for the counter strip. The strip must never silently
+   *  follow a list filter/search; callers pass unfiltered counts. */
+  globalCounts?: { available: number; busy: number; pending: number }
 }
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
@@ -43,7 +46,7 @@ const CLOCK_SVG =
 type JobRoute = { route: RoadRoute; origin: Coords; destination: Coords }
 
 export default function LeafletMap(props: MapProps) {
-  const { providers, selected, hovered, selectedProvider, hoveredProvider, now, requests, detailsOpen } = props
+  const { providers, selected, hovered, selectedProvider, hoveredProvider, now, requests, detailsOpen, globalCounts } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersRef = useRef(new Map<string, L.Marker>())
@@ -53,6 +56,7 @@ export default function LeafletMap(props: MapProps) {
   const routeGroupRef = useRef<L.LayerGroup | null>(null)
   const rafRef = useRef(0)
   const lastFitKeyRef = useRef('')
+  const fittedOnceRef = useRef(false)
   const drawnRouteRef = useRef('')
   const callbacksRef = useRef(props)
   useEffect(() => { callbacksRef.current = props })
@@ -177,6 +181,17 @@ export default function LeafletMap(props: MapProps) {
       map.remove(); mapRef.current = null
     }
   }, [])
+
+  // Auto-fit the work area once, so markers start spread over the
+  // viewport instead of overlapping at the default center zoom.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || fittedOnceRef.current || providers.length === 0 || selected || selectedProvider) return
+    fittedOnceRef.current = true
+    const bounds = L.latLngBounds(providers.map((p) => [p.location.lat, p.location.lng] as L.LatLngExpression))
+    map.fitBounds(bounds, { padding: [56, 56], maxZoom: 13, animate: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers.length])
 
   // ---- provider markers: icons + smooth glide along road geometry ----
   useEffect(() => {
@@ -421,9 +436,9 @@ export default function LeafletMap(props: MapProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailsOpen])
 
-  const available = providers.filter((p) => p.status === 'available').length
-  const busy = providers.filter((p) => p.status === 'busy').length
-  const pending = (requests ?? []).filter((r) => r.status === 'pending').length
+  const available = globalCounts?.available ?? providers.filter((p) => p.status === 'available').length
+  const busy = globalCounts?.busy ?? providers.filter((p) => p.status === 'busy').length
+  const pending = globalCounts?.pending ?? (requests ?? []).filter((r) => r.status === 'pending').length
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[28px] shadow-(--shadow-float)">
@@ -432,7 +447,7 @@ export default function LeafletMap(props: MapProps) {
         aria-label="Live provider map of Cairo. Provider details are also available in the list and cards." />
 
       {!selected && !selectedProvider && providers.length > 0 && (
-        <div className="capsule pop-in pointer-events-none absolute top-3 left-3 z-[500] md:top-4 md:left-4 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-full px-3 py-2 text-[11.5px] font-semibold sm:gap-4 sm:px-4 sm:text-[12px]"
+        <div className="capsule pop-in pointer-events-none absolute top-[76px] left-3 z-[500] md:top-4 md:left-4 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-full px-3 py-2 text-xs font-semibold sm:gap-4 sm:px-4 sm:text-[12px]"
           aria-label={`${available} providers available, ${busy} busy, ${pending} pending requests`}>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />{available} available</span>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />{busy} busy</span>
@@ -441,7 +456,7 @@ export default function LeafletMap(props: MapProps) {
       )}
 
 
-      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] hidden items-center gap-3 rounded-full px-4 py-2 text-[12px] font-medium text-(--float-muted) min-[520px]:flex">
+      <div className="capsule pointer-events-none absolute bottom-4 left-4 z-[500] hidden items-center gap-3 rounded-full px-4 py-2 text-xs font-semibold text-(--float-text) min-[400px]:flex">
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#22a06b]" />Available</span>
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#2f6bff]" />Busy</span>
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#9aa0aa]" />Stale</span>
@@ -449,10 +464,10 @@ export default function LeafletMap(props: MapProps) {
 
       <div className="absolute top-16 right-3 z-[450] md:top-auto md:right-4 md:bottom-10 flex flex-col items-center gap-3">
         <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}
-          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Plus size={20} aria-hidden /></button>
         <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}
-          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-(--accent)">
+          className="capsule flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-(--accent)">
           <Minus size={20} aria-hidden /></button>
       </div>
     </div>

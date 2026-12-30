@@ -12,7 +12,9 @@ export type MutationLike = { isPending: boolean; error: Error | null; reset: () 
 
 export const requestColumns: ColumnDef<typeof tableFeaturesConfig, ServiceRequest>[] = [
   { accessorKey: 'id', header: 'ID', enableSorting: false,
-    cell: (c) => <Link className="font-semibold text-(--accent) hover:underline" href={`/requests/${c.row.original.id}`}>{c.row.original.id}</Link> },
+    cell: (c) => <Link className="inline-flex min-h-11 items-center font-semibold text-(--accent) hover:underline"
+      onClick={() => { try { sessionStorage.setItem('ops-selected', JSON.stringify(c.row.original)) } catch {} }}
+      href={`/?selected=${encodeURIComponent(c.row.original.id)}`}>{c.row.original.id}</Link> },
   { accessorKey: 'customerName', header: 'Customer' },
   { id: 'provider', header: 'Provider', enableSorting: false, accessorFn: (r) => r.provider?.name ?? '—' },
   { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.row.original.status} /> },
