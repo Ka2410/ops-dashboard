@@ -344,8 +344,9 @@ coordinates).
 - Stateless signed session cookie (`v1.<payload>.<HMAC-SHA256>`, `httpOnly`,
   `SameSite=Lax`, `Secure` in production, 12 h sliding TTL). The signing
   secret comes from `SESSION_SECRET`; a documented dev-only fallback keeps
-  local runs and the demo zero-setup, so **production must set a real
-  `SESSION_SECRET`** (long random value, never committed). The client confirms expiry twice via `/api/auth/me` before
+  local runs zero-setup, and **the production deployment sets a real
+  `SESSION_SECRET`** (long random value, stored only in Vercel environment
+  variables, never committed). The client confirms expiry twice via `/api/auth/me` before
   redirecting, so one transient `401` never bounces a signed-in user.
   Tampered or expired tokens are rejected, and the role is re-checked against the
   account record. Logout clears the cookie; a copied token remains valid
