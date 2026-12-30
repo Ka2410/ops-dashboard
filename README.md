@@ -19,13 +19,13 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-48_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-57_passing-6e9f18?logo=vitest&logoColor=white)
 
 ![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
 Built for technical assessment **FE-ASMT-001**. All data is synthetic;
-there is no production backend — a deterministic simulator and in-memory
-mock API stand in so the frontend can be evaluated end to end.
+there is no production backend — a deterministic simulator and mock API
+stand in so the frontend can be evaluated end to end.
 
 </div>
 
@@ -98,7 +98,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 
 ### 8. Audit log — Admin only
 ![Admin audit log](docs/screenshots/09-audit-log.jpg)
-*Every assignment, cancellation, reassignment and Copilot action recorded with its reason.*
+*Real operational events only — assignments, cancellations and reassignments with actor, time and reason; no login or Copilot-question noise.*
 
 ### 9. Mobile — board & providers
 <p align="center">
@@ -110,7 +110,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 
 ### 10. Customer tracking — public
 ![Public customer tracking page](docs/screenshots/12-customer-tracking.jpg)
-*Status, courier and ETA timeline for the customer — no coordinates, proof code, or personal data.*
+*Stage timeline for the customer (heading to pickup → in transit → delivered) with courier and ETA — no coordinates, proof code, or personal data.*
 
 
 ## Highlights
@@ -128,8 +128,10 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 - **SLA priority** — pending requests nearing the 30-minute SLA jump the
   queue, auto-assign immediately, and raise an anomaly alert.
 - **Reassignment & trip batching** — a shipment transfers to the best
-  replacement when its courier goes stale; two nearby requests can ride
-  as ordered stops on one courier.
+  replacement when its courier goes stale; when no courier is free, a manual
+  Admin assignment can add a request as ordered stop 2 on a busy
+  courier with batch capacity (auto-dispatch never batches, so the
+  pending queue is never hidden inside "accepted").
 - **ETA with confidence**, anomaly detection (stopped courier, SLA at
   risk, zone congestion), zone pricing, proof-of-delivery code, CSV
   performance report, and an Admin-only audit log.
@@ -152,8 +154,14 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 48 Vitest tests (API rules, merge/dedupe, simulator invariants,
-  pricing/dispatch logic, components) plus Playwright critical flows.
+- 57 Vitest tests (API rules, merge/dedupe, simulator invariants,
+  deterministic-world/journal replay, verified mutations, pricing/dispatch
+  logic, components) plus 12 Playwright critical flows.
+- One deterministic world per 6-hour window (anchor + tick + signed
+  per-browser journal, last 120 manual actions): every serverless
+  instance, page and tab computes the identical state, and a mutation
+  only reports success after replay verification reproduces its effect
+  (otherwise an explicit `409`).
 
 ## Quick start
 
@@ -196,7 +204,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (48 tests) |
+| `npm run test` | Vitest suite (57 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -255,7 +263,7 @@ pending ──assign (score)──▶ accepted/to-pickup ──arrive──▶ p
 
 - **Dispatch:** Admin "Assign Best Provider" or auto-dispatch picks a
   courier by score (distance, ETA, load) —
-  never an offline/stale courier. A nearby second shipment may batch as
+  never an offline/stale courier. Manual assignment with no free courier may batch as
   ordered stop 2 (capacity: 1 active + 1 batched, never more).
 - **Courier lifecycle:** available → to-pickup → delivering →
   available, moving along real OSRM road routes on the map (straight-line
@@ -311,6 +319,7 @@ verify the session, role, and request origin, and return
 | `GET` | `/api/reports` | Courier performance / SLA CSV download | Signed in |
 | `GET` | `/api/track/:id` | Public tracking payload (no sensitive fields) | Public |
 | `POST` | `/api/copilot` | AI Ops Copilot answer / confirmed action | Signed in (actions Admin) |
+| `GET` | `/api/preview` | Login-page live preview from the same world snapshot | Public |
 
 Live events carry `eventId`, `epoch`, `entityId`, `version`, a
 timestamp/sequence, and the full changed entity (status and/or
@@ -353,15 +362,17 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 48 tests
+npm test                          # Vitest — 57 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows
 ```
 
 Vitest covers API permission rules, event merge/dedupe, simulator
-invariants, dispatch scoring, SLA priority, pricing, audit, tracking
-privacy, and component behaviour. Playwright (12 tests) covers board
+invariants, deterministic-world identity/journal replay, verified
+mutations (no false-success assign/cancel), dispatch scoring, SLA
+priority, pricing, clean audit rules, tracking privacy/stages,
+Copilot language/Demo behaviour, and component behaviour. Playwright (12 tests) covers board
 filtering, the table page, error recovery, admin cancellation, viewer
 read-only access, audit access, public tracking, duplicate/outdated
 live events (injected over SSE), and no-horizontal-scroll/overlap at
@@ -422,7 +433,8 @@ summary on the Providers page.
   assignment explanation), clearly labeled Demo, with the same guardrails,
   roles. Adding the free key enables full AI.
 - **Guardrails:** operations scope only; answers grounded in the snapshot
-  with no invented numbers; replies in the question's language; request
+  with no invented numbers; replies in the question's language (Arabic
+  questions get Arabic RTL answers, including in Demo mode); request
   data treated as data, not instructions; viewers are read-only; suggested
   actions need explicit admin confirmation and run through the existing
   APIs; the resulting assign/reassign is audit-logged as a real event,

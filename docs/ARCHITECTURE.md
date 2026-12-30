@@ -39,9 +39,9 @@ stateDiagram-v2
 - A batched trip transfers as one group — stop 2 is never orphaned.
 
 **Believable queue behaviour:** new requests arrive every ~21–39 s while
-pending is below the cap (14). A provider free for ~6 s auto-dispatches
-to the best pending request while pending is above the floor (4), so the
-board never shows "everyone free with work waiting" or a drained queue.
+pending is below the cap (14). A free provider auto-dispatches immediately to the best pending
+request, so the board never shows "everyone free with work waiting"
+or a drained queue.
 Seed state starts mid-cycle: providers heading to pickup, delivering,
 and available, with a moderate pending queue and completed history at
 realistic ages per status.
@@ -78,9 +78,11 @@ operations feed.
 `403`, non-accepted `409`) transfers a shipment to the best replacement —
 the path used when a courier goes stale carrying it.
 
-**Trip batching:** a second nearby pending request (pickups ≤ 1.4 km,
-destinations ≤ 2.2 km) rides as ordered stop 2 on the same courier;
-shown in details/timeline and audited. Capped at two stops.
+**Trip batching:** manual Admin assignment only — when no courier is
+free, a pending request can ride as ordered stop 2 on a busy courier
+with batch capacity; shown in details/timeline and audited. Capped at
+two stops. Auto-dispatch never batches, so the pending queue is never
+hidden inside "accepted".
 
 **ETA & pricing:** accepted requests carry an ETA range from road
 distance and city speed, with an early delay-risk note when the high end
@@ -170,10 +172,11 @@ Key decisions:
 
 ## 6. Testing strategy
 
-- **Vitest (37 tests):** API permission matrix, event merge/dedupe,
-  simulator invariants, dispatch scoring, SLA priority ordering,
-  pricing/zones, audit rules, tracking privacy, QA regressions, and
-  component behaviour.
+- **Vitest (57 tests):** API permission matrix, event merge/dedupe,
+  simulator invariants, deterministic-world identity/journal replay,
+  verified mutations, dispatch scoring, SLA priority ordering,
+  pricing/zones, clean audit rules, tracking privacy/stages, Copilot
+  language/Demo behaviour, QA regressions, and component behaviour.
 - **Playwright (12 tests):** critical flows — board filtering, table
   page, error recovery, successful admin cancellation, viewer read-only
   access, audit access, public tracking, duplicate/outdated live events
@@ -183,7 +186,11 @@ Key decisions:
 
 ## 7. Known limitations
 
-Deterministic world (anchor + tick + signed journal cookie), identical on every serverless instance, reseeds at UTC midnight; tiles/OSRM
+Deterministic world (6-hour window anchor + tick + compact signed
+per-browser journal cookie, last 120 manual actions replayed after
+their original tick; mutations report success only after replay
+verification), identical on every serverless instance, page and tab,
+reseeding at each 6-hour boundary (02:00/08:00/14:00/20:00 Cairo); tiles/OSRM
 need internet with an offline fallback; dispatch distance is
 straight-line × road factor while the map draws real routes; batching
 caps at two stops; the proof-of-delivery code is synthetic; the PWA has
