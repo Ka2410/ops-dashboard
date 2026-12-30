@@ -27,5 +27,12 @@ export type LiveEvent = { eventId: string; epoch: string; occurredAt: string; en
   | { type: 'provider.updated'; data: Provider }
   | { type: 'alert'; data: { kind: string; text: string } }
 )
-export type AuditEntry = { id: string; at: string; actor: string; action: string; entityId: string; detail: string }
+export type AuditMeta = {
+  providerId?: string; providerName?: string
+  fromProviderId?: string; fromProviderName?: string
+  customerName?: string; requestId?: string
+  before?: string; after?: string
+  score?: number; reason?: string
+}
+export type AuditEntry = { id: string; at: string; actor: string; action: string; entityId: string; detail: string; meta?: AuditMeta }
 export type ServiceZone = { name: string; baseEgp: number; perKmEgp: number; center: Coords; radiusKm: number }

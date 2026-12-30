@@ -172,12 +172,12 @@ Key decisions:
 
 ## 6. Testing strategy
 
-- **Vitest (57 tests):** API permission matrix, event merge/dedupe,
+- **Vitest (63 tests):** API permission matrix, event merge/dedupe,
   simulator invariants, deterministic-world identity/journal replay,
   verified mutations, dispatch scoring, SLA priority ordering,
   pricing/zones, clean audit rules, tracking privacy/stages, Copilot
   language/Demo behaviour, QA regressions, and component behaviour.
-- **Playwright (12 tests):** critical flows — board filtering, table
+- **Playwright (13 tests):** critical flows — board filtering, table
   page, error recovery, successful admin cancellation, viewer read-only
   access, audit access, public tracking, duplicate/outdated live events
   injected over SSE, board-toggle/zoom spacing, and

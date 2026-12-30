@@ -1,6 +1,6 @@
 import 'server-only'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { AuditEntry, Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
+import type { AuditEntry, AuditMeta, Coords, Provider, RequestStatus, ServiceRequest } from '@/shared/types'
 import { DEFAULT_ZONES, etaRange, haversineKm, priceRequest } from '@/shared/logic'
 
 export type Store = { epoch: string; requests: Map<string, ServiceRequest>; providers: Map<string, Provider>; audit: AuditEntry[]; auditSeq: number; nowMs: number }
@@ -176,7 +176,7 @@ export const resetStore = () => { g.__store = seedAt(Date.now()) }
 export const worldNowMs = () => worldContext.getStore()?.store.nowMs ?? Date.now()
 export const worldNowIso = () => new Date(worldNowMs()).toISOString()
 
-export function logAudit(actor: string, action: string, entityId: string, detail: string) {
+export function logAudit(actor: string, action: string, entityId: string, detail: string, meta?: AuditMeta) {
   // Audit holds real operational events only. Login/logout/copilot chatter
   // repeated on every replay and buried assignments/cancellations.
   if (action === 'login' || action === 'logout' || action.startsWith('copilot')) return
@@ -185,7 +185,7 @@ export function logAudit(actor: string, action: string, entityId: string, detail
   // Replay must never duplicate an event: identical action/entity/detail
   // at the same world instant is the same event, generated twice.
   if (s.audit.some((e) => e.at === at && e.action === action && e.entityId === entityId && e.detail === detail)) return
-  s.audit.unshift({ id: `audit-${++s.auditSeq}`, at, actor, action, entityId, detail })
+  s.audit.unshift({ id: `audit-${++s.auditSeq}`, at, actor, action, entityId, detail, ...(meta ? { meta } : {}) })
   if (s.audit.length > 240) s.audit.length = 200
   // Only manual operations (cancel/assign/reassign/create) enter the
   // journal, via record() in requests.ts, and their audit entries

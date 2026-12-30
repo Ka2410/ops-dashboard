@@ -19,7 +19,7 @@ permissions enforced in the API.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-ff4154)
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
-![Vitest](https://img.shields.io/badge/tests-57_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-63_passing-6e9f18?logo=vitest&logoColor=white)
 
 ![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
@@ -64,7 +64,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 | [Request details](#5-request-details--admin-actions) | Coordinates, provider, timestamps, Admin-only cancel/assign |
 | [Providers](#6-providers--live-map) | ≥5 providers, status + last location, live marker updates |
 | [All requests](#7-all-requests--table) | Sortable table, API-side pagination, 30+ seeded requests |
-| [Audit log](#8-audit-log--admin-only) | Admin-only accountability (Viewer gets `403`) |
+| [Audit log](#8-audit-log--admin-only) | Admin-only investigation center: summary, filters, hour timeline, before → after, CSV, live pause (Viewer gets `403`) |
 | [Mobile](#9-mobile--board--providers) | Responsive layouts, bottom-sheet board, tab bar |
 | [Customer tracking](#10-customer-tracking--public) | Public status page with no sensitive fields |
 
@@ -98,7 +98,7 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
 
 ### 8. Audit log — Admin only
 ![Admin audit log](docs/screenshots/09-audit-log.jpg)
-*Real operational events only — assignments, cancellations and reassignments with actor, time and reason; no login or Copilot-question noise.*
+*Investigation center over real operational events only: summary strip, search + type/actor/driver/time filters, hour-grouped timeline with expandable before → after, dispatch score/reason and request/driver/tracking links, CSV export, and a live pause that freezes reading while new events queue up. No login or Copilot-question noise. (Screenshot predates the redesign.)*
 
 ### 9. Mobile — board & providers
 <p align="center">
@@ -154,9 +154,9 @@ maps to the FE-ASMT-001 requirement it proves — nothing here is a mockup.
   (stale events never overwrite newer state), epoch resync on reconnect.
 - Searchable, sortable, filterable table with API-side pagination;
   filters live in the URL; CSV export covers the full filtered set.
-- 57 Vitest tests (API rules, merge/dedupe, simulator invariants,
+- 63 Vitest tests (API rules, merge/dedupe, simulator invariants,
   deterministic-world/journal replay, verified mutations, pricing/dispatch
-  logic, components) plus 12 Playwright critical flows.
+  logic, components) plus 13 Playwright critical flows.
 - One deterministic world per 6-hour window (anchor + tick + signed
   per-browser journal, last 120 manual actions): every serverless
   instance, page and tab computes the identical state, and a mutation
@@ -204,7 +204,7 @@ the API.
 | `npm run dev` | Development server on http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
-| `npm run test` | Vitest suite (57 tests) |
+| `npm run test` | Vitest suite (63 tests) |
 | `npm run test:e2e` | Playwright critical flows (builds + starts on :3100, simulator frozen) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -362,7 +362,7 @@ coordinates).
 ## Testing
 
 ```bash
-npm test                          # Vitest — 57 tests
+npm test                          # Vitest — 63 tests
 npm run typecheck && npm run lint && npm run build
 npx playwright install chromium   # one-time
 npm run test:e2e                  # Playwright critical flows
@@ -372,7 +372,7 @@ Vitest covers API permission rules, event merge/dedupe, simulator
 invariants, deterministic-world identity/journal replay, verified
 mutations (no false-success assign/cancel), dispatch scoring, SLA
 priority, pricing, clean audit rules, tracking privacy/stages,
-Copilot language/Demo behaviour, and component behaviour. Playwright (12 tests) covers board
+Copilot language/Demo behaviour, and component behaviour. Playwright (13 tests) covers board
 filtering, the table page, error recovery, admin cancellation, viewer
 read-only access, audit access, public tracking, duplicate/outdated
 live events (injected over SSE), and no-horizontal-scroll/overlap at

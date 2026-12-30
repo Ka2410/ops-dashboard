@@ -82,13 +82,13 @@ function dispatch(provider: Provider, request: ServiceRequest, now: string) {
     saveRequest(mate, { status: 'accepted', acceptedAt: now,
       provider: { id: provider.id, name: provider.name }, batchId, batchStop: 2,
       dispatchReason: `Batched with ${request.id}: nearby pickup and destination, stop 2` })
-    logAudit('system', 'batch', mate.id, `Batched with ${request.id} on ${provider.name} (stop 2)`)
+    logAudit('system', 'batch', mate.id, `Batched with ${request.id} on ${provider.name} (stop 2)`, { providerId: provider.id, providerName: provider.name, customerName: mate.customerName, before: 'pending · unassigned', after: `accepted · ${provider.name} (stop 2)`, reason: `Nearby pickup and destination, batched with ${request.id}` })
   }
   saveProvider(provider, {
     status: 'busy', phase: 'to-pickup', activeRequestId: request.id,
     batchRequestIds: mate ? [mate.id] : [], lastLocationAt: now,
   })
-  logAudit('system', 'assign', request.id, `Auto-assigned to ${provider.name} — ${scored.reason}`)
+  logAudit('system', 'assign', request.id, `Auto-assigned to ${provider.name} — ${scored.reason}`, { providerId: provider.id, providerName: provider.name, customerName: request.customerName, before: 'pending · unassigned', after: `accepted · ${provider.name}`, score: Math.round(scored.score * 10) / 10, reason: scored.reason })
   sim.freeSince.delete(provider.id)
 }
 function alertOnce(key: string, kind: string, text: string) {
@@ -182,7 +182,7 @@ function tickInner() {
       activeRequestId: job.id, batchRequestIds: group.filter((r) => r.id !== job.id).map((r) => r.id),
       location: job.pickedUpAt ? { ...p.location } : replacement.location, lastLocationAt: now })
     saveProvider(p, { status: 'offline', phase: 'offline', activeRequestId: null, batchRequestIds: [] })
-    logAudit('system', 'reassign', job.id, `Auto-reassigned ${job.id} from stale ${p.name} to ${replacement.name}`)
+    logAudit('system', 'reassign', job.id, `Auto-reassigned ${job.id} from stale ${p.name} to ${replacement.name}`, { providerId: replacement.id, providerName: replacement.name, fromProviderId: p.id, fromProviderName: p.name, customerName: job.customerName, before: `accepted · ${p.name} (stale)`, after: `accepted · ${replacement.name}`, reason: `${p.name} silent for over 45s with a shipment; nearest fresh courier took over` })
     alertOnce(`stale-reassign-${job.id}`, 'anomaly', `${job.id} auto-reassigned from stale ${p.name} to ${replacement.name}`)
   }
   for (const p of [...store().providers.values()]) {
@@ -204,6 +204,7 @@ function tickInner() {
     if (p.id === 'PRV-10' && p.phase === 'available' && sim.ticks >= 3 && sim.ticks - (sim.lastStaleEnd.get(p.id) ?? -100) > 40) {
       sim.staleUntil.set(p.id, sim.ticks + 15) // ~45s silent, then recovers
       saveProvider(p, { status: 'offline', phase: 'offline', activeRequestId: null })
+      logAudit('system', 'stale', p.id, `${p.name} went stale / offline — location stopped updating`, { providerId: p.id, providerName: p.name, before: 'available', after: 'stale / offline', reason: 'No location update; excluded from dispatch until it recovers' })
       continue
     }
 
@@ -211,6 +212,7 @@ function tickInner() {
     if (p.id === 'PRV-2' && p.activeRequestId && sim.ticks >= 25 && sim.ticks - (sim.lastStaleEnd.get('busy-stale') ?? -200) > 120 && !sim.staleUntil.has('busy-stale')) {
       sim.staleUntil.set('busy-stale', sim.ticks + 12)
       alertOnce('stale-busy', 'anomaly', `${p.name} went stale carrying ${p.activeRequestId} — consider reassigning`)
+      logAudit('system', 'stale', p.activeRequestId, `${p.name} went stale carrying ${p.activeRequestId} — consider reassigning`, { providerId: p.id, providerName: p.name, requestId: p.activeRequestId, before: `accepted · ${p.name}`, after: `accepted · ${p.name} (stale)`, reason: 'Courier location froze with a shipment on board' })
     }
     if (sim.staleUntil.has('busy-stale') && p.id === 'PRV-2') {
       if (!p.activeRequestId) { // shipment was reassigned away mid-freeze

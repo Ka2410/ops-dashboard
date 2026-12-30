@@ -11,6 +11,10 @@ import { DailySummary } from '@/features/copilot/Copilot'
 export function ProvidersMap() {
   const now = useNow(5000)
   const [selected, setSelected] = useState<Provider | null>(null)
+  // Audit-log driver links land here as /map?provider=PRV-x.
+  const [deepLinkId] = useState(() =>
+    typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('provider'))
+  const [deepLinkCleared, setDeepLinkCleared] = useState(false)
   const [search, setSearch] = useState('')
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ data: { role: Role } }>('/api/auth/me') })
   const q = useQuery({
@@ -31,7 +35,8 @@ export function ProvidersMap() {
   )
   if (!q.data.data.length) return <p className="p-6 text-sm">No providers.</p>
   const providers = q.data.data.filter((p) => !search || `${p.name} ${p.id} ${p.status}`.toLowerCase().includes(search.toLowerCase()))
-  const liveSelected = selected ? q.data.data.find((p) => p.id === selected.id) ?? selected : null
+  const liveSelected = selected ? q.data.data.find((p) => p.id === selected.id) ?? selected
+    : !deepLinkCleared && deepLinkId ? q.data.data.find((p) => p.id === deepLinkId) ?? null : null
   const stale = (p: Provider) => now - Date.parse(p.lastLocationAt) > 15_000
   const jobFor = (p: Provider) =>
     requests.data?.data.find((r) => r.status === 'accepted' && r.provider?.id === p.id)
@@ -65,7 +70,7 @@ export function ProvidersMap() {
         {liveSelected && (
           <div className="mx-4 mb-3 flex shrink-0 items-center gap-3 rounded-[20px] bg-(--accent)/10 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate text-sm font-bold">{liveSelected.name}<span className="block truncate text-[11px] font-medium text-(--muted)">{liveSelected.phase} · updated {relativeTime(liveSelected.lastLocationAt, now)}</span></span>
-            <button type="button" onClick={() => setSelected(null)} aria-label="Clear selected provider" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--card) font-bold md:h-8 md:w-8">×</button>
+            <button type="button" onClick={() => { setSelected(null); setDeepLinkCleared(true) }} aria-label="Clear selected provider" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--card) font-bold md:h-8 md:w-8">×</button>
           </div>
         )}
         <DailySummary />

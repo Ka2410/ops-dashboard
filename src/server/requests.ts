@@ -62,7 +62,7 @@ export function createRequest(body: unknown, actor = 'admin@example.com') {
   store().requests.set(request.id, request)
   record('create', request.id, actor, { ...parsed.data, forcedId: request.id })
   publish('request.updated', request)
-  logAudit(actor, 'create', request.id, `Created pending request for ${request.customerName} (${pr.zone}, EGP ${pr.priceEgp})`)
+  logAudit(actor, 'create', request.id, `Created pending request for ${request.customerName} (${pr.zone}, EGP ${pr.priceEgp})`, { customerName: request.customerName, before: '—', after: 'pending' })
   return request
 }
 
@@ -112,7 +112,7 @@ export function cancelRequest(id: string, actor = 'admin@example.com') {
   store().requests.set(id, next)
   record('cancel', id, actor)
   publish('request.updated', next)
-  logAudit(actor, 'cancel', id, `Cancelled pending request for ${r.customerName}`)
+  logAudit(actor, 'cancel', id, `Cancelled pending request for ${r.customerName}`, { customerName: r.customerName, before: 'pending', after: 'cancelled' })
   return next
 }
 
@@ -154,7 +154,7 @@ export function assignNearest(id: string, actor = 'admin@example.com') {
   store().providers.set(provider.id, busy)
   publish('provider.updated', busy)
   record('assign', id, actor)
-  logAudit(actor, 'assign', id, `Assigned to ${provider.name} — ${best.reason}`)
+  logAudit(actor, 'assign', id, `Assigned to ${provider.name} — ${best.reason}`, { providerId: provider.id, providerName: provider.name, customerName: r.customerName, before: 'pending · unassigned', after: `accepted · ${provider.name}${asBatchStop ? ' (stop 2)' : ''}`, score: Math.round(best.score * 10) / 10, reason: best.reason })
   return next
 }
 
@@ -213,7 +213,8 @@ export function reassignRequest(id: string, actor = 'admin@example.com') {
   publish('provider.updated', busy)
   record('reassign', id, actor)
   logAudit(actor, 'reassign', id,
-    `Transferred ${group.map((x) => x.id).join(' + ')} ${r.provider.name} → ${best.provider.name} — ${best.reason}`)
+    `Transferred ${group.map((x) => x.id).join(' + ')} ${r.provider.name} → ${best.provider.name} — ${best.reason}`,
+    { providerId: best.provider.id, providerName: best.provider.name, fromProviderId: r.provider.id, fromProviderName: r.provider.name, customerName: r.customerName, before: `accepted · ${r.provider.name}`, after: `accepted · ${best.provider.name}`, score: Math.round(best.score * 10) / 10, reason: best.reason })
   return result
 }
 

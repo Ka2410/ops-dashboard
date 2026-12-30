@@ -65,6 +65,35 @@ test('viewer cannot open the audit log; admin can', async ({ page }) => {
   await expect(page.getByText(/admin-only/)).toBeVisible()
 })
 
+test('admin audit investigation center: summary, filters, expand, pause', async ({ page }) => {
+  const now = new Date().toISOString()
+  await page.route('**/api/audit', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [
+      { id: 'audit-2', at: now, actor: 'admin@example.com', action: 'cancel', entityId: 'REQ-1040',
+        detail: 'Cancelled pending request for Mona Adel',
+        meta: { customerName: 'Mona Adel', before: 'pending', after: 'cancelled' } },
+      { id: 'audit-1', at: now, actor: 'system', action: 'assign', entityId: 'REQ-1039',
+        detail: 'Auto-assigned to Nour Transport — 2.0 km away',
+        meta: { providerId: 'PRV-6', providerName: 'Nour Transport', customerName: 'Karim Laila',
+          before: 'pending · unassigned', after: 'accepted · Nour Transport', score: 31, reason: '2.0 km away' } },
+    ] }),
+  }))
+  await login(page, 'admin@example.com', 'Admin123!')
+  await page.goto('/audit')
+  await expect(page.getByRole('heading', { name: 'Audit Log' })).toBeVisible()
+  await expect(page.getByText('Stale alerts')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Export CSV/ })).toBeVisible()
+  await page.getByRole('button', { name: /^Assign/ }).first().click()
+  await expect(page.getByText(/matching events/)).toBeVisible()
+  await page.getByRole('button', { name: /Show details/ }).first().click()
+  await expect(page.getByText(/Why:/).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Request details' }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Driver on map/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: /Pause live/ }).click()
+  await expect(page.getByRole('button', { name: /Resume live/ })).toBeVisible()
+})
+
 test('public tracking page works without login and handles unknown ids', async ({ page }) => {
   await page.goto('/track/REQ-1001')
   await expect(page.getByRole('heading', { name: 'Track REQ-1001' })).toBeVisible()
