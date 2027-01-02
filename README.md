@@ -1,13 +1,8 @@
 <div align="center">
 
-# OpsBoard
+# Routex — Real-Time Logistics Operations Platform
 
-### Service Request Operations Dashboard
-
-A live dispatch console for a service-request platform — request board,
-real road-route map of Cairo, score-based courier assignment, SLA
-priority, audit log, and public customer tracking, with role-based
-permissions enforced in the API.
+Dispatchers lose time when shipment status, courier locations, and deadlines live in separate places. Routex puts them on one live board: a request queue beside a real road-route map of Cairo, score-based courier assignment, SLA priority, an audit log, and public customer tracking — with role-based permissions enforced in the API.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-ops--dashboard--azure--six.vercel.app-000000?logo=vercel)](https://ops-dashboard-azure-six.vercel.app)
 
@@ -21,13 +16,20 @@ permissions enforced in the API.
 ![TanStack Table](https://img.shields.io/badge/TanStack_Table-9-ff4154)
 ![Vitest](https://img.shields.io/badge/tests-63_passing-6e9f18?logo=vitest&logoColor=white)
 
-![OpsBoard live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
-
-Built for technical assessment **FE-ASMT-001**. All data is synthetic;
-there is no production backend — a deterministic simulator and mock API
-stand in so the frontend can be evaluated end to end.
+![Routex live dispatch board over a real Cairo road map](docs/screenshots/03-board-light.jpg)
 
 </div>
+
+## Key engineering decisions
+
+- **Score-based dispatch, explained.** Couriers are ranked by distance, ETA to pickup, and current load, with a human-readable reason for the pick — and pending requests nearing the 30-minute SLA jump the queue, auto-assign, and raise an alert.
+- **Real-time sync that can't go backwards.** Server-Sent Events are deduplicated by `eventId` and merged by version, so a duplicate or stale event never overwrites newer state; on reconnect or epoch change the client refetches instead of trusting a late response.
+- **Permissions in the API, not just the UI.** Every route checks the session and role server-side (401/403/404/409 where applicable); hiding a button is never the security boundary, and the public tracking page omits customer name, coordinates, and proof code.
+- **One deterministic world.** State is a deterministic function of a 6-hour window anchor, tick, and a signed manual-action journal, so every page, tab, and serverless instance shows the same operation.
+
+## Proof
+
+63 Vitest tests cover API permission rules, event merge/dedupe, simulator invariants, and deterministic-world/journal replay; Playwright covers critical flows, and typecheck, lint, and build gate the code — see [Testing](#testing). The [live demo](https://ops-dashboard-azure-six.vercel.app) runs the same board and map.
 
 ---
 
@@ -49,6 +51,8 @@ stand in so the frontend can be evaluated end to end.
 - [Limitations](#limitations)
 - [Roadmap](#roadmap)
 - [AI-assisted development disclosure](#ai-assisted-development-disclosure)
+
+> Built for technical assessment **FE-ASMT-001**. All data is synthetic; there is no production backend — a deterministic simulator and mock API stand in so the frontend can be evaluated end to end.
 
 ## Visual tour
 
